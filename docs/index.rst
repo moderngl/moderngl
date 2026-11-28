@@ -133,7 +133,7 @@ Without a window, ``moderngl.headless_context()`` makes a hidden OpenGL 3.3 core
     ...
     headless.release()
 
-``ctx.info`` holds the backend (``'gl'`` or ``'webgl'``), vendor, renderer, version, the limits in use and ``limited``, which is ``True`` when compute shaders, storage buffers, storage images and indirect drawing are not available.
+``ctx.info`` holds the backend (``'gl'`` or ``'webgl'``), vendor, renderer, version, the limits in use, ``max_anisotropy`` and ``limited``, which is ``True`` when compute shaders, storage buffers, storage images and indirect drawing are not available.
 Include it when reporting bugs.
 
 .. _headless:
@@ -718,6 +718,7 @@ Context
     Create a sampler for a texture.
     ``min_filter`` defaults to ``linear_mipmap_linear`` for mipmapped textures and ``linear`` otherwise.
     ``compare_func`` enables depth comparison for shadow samplers.
+    ``anisotropy`` is clamped between 1.0 and ``ctx.info['max_anisotropy']``, which is 1.0 without anisotropic filtering support.
 
 .. py:method:: Context.resources(*bases, samplers=None, uniform_buffers=None, storage_buffers=None, storage_images=None) -> Resources
 

@@ -64,6 +64,7 @@ enum {
     GL_MAX_COMBINED_TEXTURE_IMAGE_UNITS = 0x8B4D,
     GL_MAX_IMAGE_UNITS = 0x8F38,
     GL_MAX_SHADER_STORAGE_BUFFER_BINDINGS = 0x90DD,
+    GL_MAX_TEXTURE_MAX_ANISOTROPY = 0x84FF,
     GL_MAX_UNIFORM_BLOCK_SIZE = 0x8A30,
     GL_MAX_UNIFORM_BUFFER_BINDINGS = 0x8A2F,
     GL_MAX_VERTEX_ATTRIBS = 0x8869,
@@ -962,6 +963,7 @@ static const char webgl_js[] =
     "(wasm, gl) => {\n"
     "  gl.getExtension('EXT_color_buffer_float');\n"
     "  gl.getExtension('EXT_float_blend');\n"
+    "  const anisotropic = gl.getExtension('EXT_texture_filter_anisotropic');\n"
     "  const decoder = new TextDecoder();\n"
     "  const encoder = new TextEncoder();\n"
     "\n"
@@ -1152,7 +1154,7 @@ static const char webgl_js[] =
     "    },\n"
     "    moderngl_glGetBufferParameteriv: (target, pname, params) => setIntegers(params, gl.getBufferParameter(target, pname)),\n"
     "    moderngl_glGetBufferSubData: (target, offset, size, data) => gl.getBufferSubData(target, offset, wasm.HEAPU8, data, size),\n"
-    "    moderngl_glGetFloatv: (pname, data) => setValues(wasm.HEAPF32, data, gl.getParameter(pname)),\n"
+    "    moderngl_glGetFloatv: (pname, data) => setValues(wasm.HEAPF32, data, pname === 0x84FF && !anisotropic \? 1 : gl.getParameter(pname)),\n"
     "    moderngl_glGetIntegeri_v: (target, index, data) => setIntegers(data, getParameter(gl.getIndexedParameter(target, index))),\n"
     "    moderngl_glGetIntegerv: (pname, data) => setIntegers(data, getParameter(gl.getParameter(pname))),\n"
     "    moderngl_glGetProgramInfoLog: (program, bufSize, length, log) => setString(log, bufSize, length, gl.getProgramInfoLog(get(program))),\n"

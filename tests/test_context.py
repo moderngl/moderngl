@@ -521,6 +521,7 @@ def test_info(ctx):
         'backend',
         'max_storage_buffers',
         'max_storage_images',
+        'max_anisotropy',
         'limited',
     }
     assert isinstance(ctx.info['version'], str)
@@ -2823,3 +2824,16 @@ def test_explicit_none_arguments(ctx):
     '''
     compute = ctx.compute('empty.comp')
     compute.variant(vertex_array=None, framebuffer=None, resources=None)
+
+
+def test_sampler_anisotropy(ctx):
+    max_anisotropy = ctx.info['max_anisotropy']
+    assert max_anisotropy >= 1.0
+    texture = ctx.texture((4, 4))
+    value = ctypes.c_float()
+    for anisotropy, expected in [(0.0, 1.0), (0.99998, 1.0), (1.0, 1.0), (16.0, min(16.0, max_anisotropy)), (1000.0, max_anisotropy)]:
+        sampler = ctx.sampler(texture, anisotropy=anisotropy)
+        GL.glGetSamplerParameterfv(sampler.glo, 0x84FE, ctypes.byref(value))
+        assert value.value == expected
+        ctx.release(sampler)
+    ctx.release(texture)

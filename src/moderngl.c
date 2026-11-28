@@ -350,6 +350,7 @@ struct Context {
     int32_t max_uniform_buffers;
     int32_t max_storage_buffers;
     int32_t max_storage_images;
+    float max_anisotropy;
     int8_t has_modern_features;
     int32_t uniform_buffer_offset_alignment;
     int32_t storage_buffer_offset_alignment;
@@ -3404,7 +3405,10 @@ static Sampler * Context_meth_sampler(Context * self, PyObject * args, PyObject 
         glSamplerParameteri(sampler, GL_TEXTURE_COMPARE_FUNC, compare_func);
     }
 
-    if (anisotropy != 1.0f) {
+    anisotropy = anisotropy > 1.0f ? anisotropy : 1.0f;
+    anisotropy = anisotropy < self->max_anisotropy ? anisotropy : self->max_anisotropy;
+
+    if (anisotropy > 1.0f) {
         glSamplerParameterf(sampler, GL_TEXTURE_MAX_ANISOTROPY, anisotropy);
     }
 
@@ -6107,6 +6111,7 @@ static Context * create_context(PyObject * self) {
         res->max_uniform_buffers = get_limit(GL_MAX_UNIFORM_BUFFER_BINDINGS, 1, MAX_BUFFERS);
 #ifdef EXTERN_GL
         res->has_modern_features = 0;
+        int8_t has_anisotropy = 1;
 #else
         int32_t major = 0;
         int32_t minor = 0;
@@ -6114,7 +6119,12 @@ static Context * create_context(PyObject * self) {
         glGetIntegerv(GL_MINOR_VERSION, &minor);
         int32_t version = major * 100 + minor * 10;
         res->has_modern_features = version >= 430;
+        int8_t has_anisotropy = res->has_modern_features;
 #endif
+        res->max_anisotropy = 1.0f;
+        if (has_anisotropy) {
+            glGetFloatv(GL_MAX_TEXTURE_MAX_ANISOTROPY, &res->max_anisotropy);
+        }
         res->max_storage_buffers = 0;
         if (res->has_modern_features) {
             res->max_storage_buffers = get_limit(GL_MAX_SHADER_STORAGE_BUFFER_BINDINGS, 0, MAX_BUFFERS);
@@ -6130,7 +6140,7 @@ static Context * create_context(PyObject * self) {
             glGetIntegerv(GL_SHADER_STORAGE_BUFFER_OFFSET_ALIGNMENT, &res->storage_buffer_offset_alignment);
         }
         res->info = Py_BuildValue(
-            "{szszszszszsisisisisisisisO}",
+            "{szszszszszsisisisisisisisfsO}",
             "backend", gl_backend,
             "vendor", (const char *)glGetString(GL_VENDOR),
             "renderer", (const char *)glGetString(GL_RENDERER),
@@ -6143,6 +6153,7 @@ static Context * create_context(PyObject * self) {
             "uniform_buffer_offset_alignment", res->uniform_buffer_offset_alignment,
             "max_storage_buffers", res->max_storage_buffers,
             "max_storage_images", res->max_storage_images,
+            "max_anisotropy", res->max_anisotropy,
             "limited", res->has_modern_features ? Py_False : Py_True
         );
         res->depth_test = 0;

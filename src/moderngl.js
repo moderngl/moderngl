@@ -1,6 +1,7 @@
 (wasm, gl) => {
   gl.getExtension('EXT_color_buffer_float');
   gl.getExtension('EXT_float_blend');
+  const anisotropic = gl.getExtension('EXT_texture_filter_anisotropic');
   const decoder = new TextDecoder();
   const encoder = new TextEncoder();
 
@@ -191,7 +192,7 @@ precision highp usampler2DArray;`;
     },
     moderngl_glGetBufferParameteriv: (target, pname, params) => setIntegers(params, gl.getBufferParameter(target, pname)),
     moderngl_glGetBufferSubData: (target, offset, size, data) => gl.getBufferSubData(target, offset, wasm.HEAPU8, data, size),
-    moderngl_glGetFloatv: (pname, data) => setValues(wasm.HEAPF32, data, gl.getParameter(pname)),
+    moderngl_glGetFloatv: (pname, data) => setValues(wasm.HEAPF32, data, pname === 0x84FF && !anisotropic ? 1 : gl.getParameter(pname)),
     moderngl_glGetIntegeri_v: (target, index, data) => setIntegers(data, getParameter(gl.getIndexedParameter(target, index))),
     moderngl_glGetIntegerv: (pname, data) => setIntegers(data, getParameter(gl.getParameter(pname))),
     moderngl_glGetProgramInfoLog: (program, bufSize, length, log) => setString(log, bufSize, length, gl.getProgramInfoLog(get(program))),
