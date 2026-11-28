@@ -1,6 +1,6 @@
 Porting code from ModernGL 5 to ModernGL 6
 
-ModernGL 6 is a rewrite. It is a thin Python layer over OpenGL 3.3 core plus the fixed primitive restart index (OpenGL 4.3 or ARB_ES3_compatibility), that also runs on WebGL2 through Pyodide. It keeps the OpenGL model, removes boilerplate and checks what it can when objects are created. Nothing happens implicitly: state is explicit, shader interfaces are declared up front, objects are not freed by the garbage collector. Names are strings, there are no integer constants. It requires Python 3.11 or newer and has no dependencies. The ModernGL 5 documentation is at https://moderngl.readthedocs.io/en/5.12.0/ for comparison.
+ModernGL 6 is a rewrite. It is a thin Python layer over OpenGL 3.3 core, that also runs on WebGL2 through Pyodide. It keeps the OpenGL model, removes boilerplate and checks what it can when objects are created. Nothing happens implicitly: state is explicit, shader interfaces are declared up front, objects are not freed by the garbage collector. Names are strings, there are no integer constants. It requires Python 3.11 or newer and has no dependencies. The ModernGL 5 documentation is at https://moderngl.readthedocs.io/en/5.12.0/ for comparison.
 
 Design differences to keep in mind while porting:
 - One Python object per OpenGL object: Buffer, Texture, Sampler, VertexArray, Program, Framebuffer, plus Resources (a set of texture units and uniform buffer bindings) and Pipeline (everything one draw call needs).
@@ -48,7 +48,7 @@ Buffers
 Vertex arrays
 - ctx.vertex_array(prog, [(vbo, '3f 2f', 'in_vert', 'in_uv')], ibo, index_element_size=4) becomes:
   ctx.vertex_array([*vbo.bind('3f 2f', 0, 1)], ibo)
-  index_element_size=2 becomes short_index=True. 1 byte indices are not supported. The primitive restart index is always the largest index value.
+  Indices are always 4 byte unsigned ints, index_element_size=1 and 2 are not supported. The primitive restart index is always 0xFFFFFFFF.
   where 0 and 1 are the layout locations in the shader.
 - ctx.simple_vertex_array is gone, same replacement.
 - Per instance attributes: '3f/i' becomes '3f /i' at the end of the layout. Padding is 'Nx'. Half floats are 'h' instead of 'f2', normalized formats are written like '4nu1'. See the vertex format table.

@@ -252,7 +252,6 @@ typedef struct VertexArray {
     PyObject * index_buffer;
     uint32_t vertex_array;
     uint32_t index_type;
-    int32_t index_size;
     int32_t vertices;
     uint32_t mode;
 } VertexArray;
@@ -2485,7 +2484,7 @@ static PyObject * draw_vertex_array(VertexArray * self, uint32_t mode, int32_t f
         Py_RETURN_NONE;
     }
 
-    void * offset = (void *)(intptr_t)(first * self->index_size);
+    void * offset = (void *)(intptr_t)(first * 4);
     glDrawElementsInstanced(mode, vertices, self->index_type, offset, instances);
     Py_RETURN_NONE;
 }
@@ -3622,17 +3621,16 @@ static Resources * Context_meth_resources(Context * self, PyObject * args, PyObj
 }
 
 static VertexArray * Context_meth_vertex_array(Context * self, PyObject * args, PyObject * kwargs) {
-    static char * keywords[] = {"attributes", "index_buffer", "short_index", "vertices", "mode", NULL};
+    static char * keywords[] = {"attributes", "index_buffer", "vertices", "mode", NULL};
 
     PyObject * attributes_arg = NULL;
     PyObject * index_buffer = Py_None;
-    int short_index = 0;
     PyObject * vertices_arg = Py_None;
     const char * mode_arg = "triangles";
 
     int args_ok = PyArg_ParseTupleAndKeywords(
-        args, kwargs, "O|O$pOs", keywords,
-        &attributes_arg, &index_buffer, &short_index, &vertices_arg, &mode_arg
+        args, kwargs, "O|O$Os", keywords,
+        &attributes_arg, &index_buffer, &vertices_arg, &mode_arg
     );
 
     if (!args_ok) {
@@ -3659,8 +3657,6 @@ static VertexArray * Context_meth_vertex_array(Context * self, PyObject * args, 
         PyErr_Format(PyExc_TypeError, "the index buffer must be an index_buffer");
         return NULL;
     }
-
-    int32_t index_size = short_index ? 2 : 4;
 
     PyObject * attributes = PySequence_Tuple(attributes_arg);
     if (!attributes) {
@@ -3748,7 +3744,7 @@ static VertexArray * Context_meth_vertex_array(Context * self, PyObject * args, 
     }
 
     if (index_buffer != Py_None) {
-        vertices = ((Buffer *)index_buffer)->size / index_size;
+        vertices = ((Buffer *)index_buffer)->size / 4;
     }
 
     if (vertices < 0) {
@@ -3787,10 +3783,7 @@ static VertexArray * Context_meth_vertex_array(Context * self, PyObject * args, 
     restore_vertex_array(self);
     glBindBuffer(GL_ARRAY_BUFFER, 0);
 
-    uint32_t index_type = 0;
-    if (index_buffer != Py_None) {
-        index_type = short_index ? GL_UNSIGNED_SHORT : GL_UNSIGNED_INT;
-    }
+    uint32_t index_type = index_buffer != Py_None ? GL_UNSIGNED_INT : 0;
 
     VertexArray * res = PyObject_New(VertexArray, self->module_state->VertexArray_type);
     res->gc_prev = NULL;
@@ -3800,7 +3793,6 @@ static VertexArray * Context_meth_vertex_array(Context * self, PyObject * args, 
     res->index_buffer = Py_NewRef(index_buffer);
     res->vertex_array = vertex_array;
     res->index_type = index_type;
-    res->index_size = index_size;
     res->vertices = vertices;
     res->mode = mode;
     track_object(self, (GCHeader *)res);
@@ -5314,7 +5306,8 @@ static PyObject * Context_meth_reset_state(Context * self, PyObject * args) {
     glStencilFunc(GL_ALWAYS, 0, 0xFFFFFFFF);
     glStencilOp(GL_KEEP, GL_KEEP, GL_KEEP);
     glStencilMask(0xFFFFFFFF);
-    glEnable(GL_PRIMITIVE_RESTART_FIXED_INDEX);
+    glEnable(GL_PRIMITIVE_RESTART);
+    glPrimitiveRestartIndex(0xFFFFFFFF);
     glEnable(GL_PROGRAM_POINT_SIZE);
     glEnable(GL_TEXTURE_CUBE_MAP_SEAMLESS);
     glDisable(GL_SCISSOR_TEST);
@@ -6102,7 +6095,8 @@ static Context * create_context(PyObject * self) {
         res->shaders = PyDict_New();
         res->shader_cache = PyDict_New();
         res->empty_vertex_array = NULL;
-        glEnable(GL_PRIMITIVE_RESTART_FIXED_INDEX);
+        glEnable(GL_PRIMITIVE_RESTART);
+        glPrimitiveRestartIndex(0xFFFFFFFF);
         glEnable(GL_PROGRAM_POINT_SIZE);
         glEnable(GL_TEXTURE_CUBE_MAP_SEAMLESS);
         int32_t max_texture_units = get_limit(GL_MAX_COMBINED_TEXTURE_IMAGE_UNITS, 2, 1024);

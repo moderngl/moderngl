@@ -104,9 +104,9 @@ def test_render_vertex_array(ctx):
     program = ctx.program('vertex_array.vert', 'vertex_array.frag')
     vertices = ctx.buffer(struct.pack('8f16B', 0, 0, 1, 0, 0, 1, 1, 1, *[255, 0, 255, 255] * 4))
     offsets = ctx.buffer(struct.pack('4f', -1.0, -1.0, -1.0, 0.0))
-    index = ctx.buffer(struct.pack('6H', 0, 1, 2, 2, 1, 3), index=True)
+    index = ctx.buffer(struct.pack('6I', 0, 1, 2, 2, 1, 3), index=True)
     attributes = [*vertices.bind('2f', 0), *vertices.bind('4nu1', 1, offset=32), *offsets.bind('2f /i', 2)]
-    vao = ctx.vertex_array(attributes, index_buffer=index, short_index=True)
+    vao = ctx.vertex_array(attributes, index_buffer=index)
     color = ctx.texture((4, 4), 'rgba8unorm')
     fbo = ctx.framebuffer([color])
     fbo.clear()
@@ -1065,7 +1065,7 @@ def test_vertex_array(ctx):
     instances = ctx.buffer(size=64)
     ibo = ctx.buffer(size=12, index=True)
     attributes = [*vbo.bind('3f 3f', 0, 1), *instances.bind('4f /i', 2)]
-    vao = ctx.vertex_array(attributes, index_buffer=ibo, short_index=True)
+    vao = ctx.vertex_array(attributes, index_buffer=ibo)
     attributes.clear()
     assert len(vao.attributes) == 3
     assert vao.index_buffer is ibo
@@ -2566,7 +2566,7 @@ def test_reset_state_scissor_polygon_offset(ctx):
     assert not GL.glIsEnabled(0x0C11)
     ctx.reset_state()
     assert not GL.glIsEnabled(0x0C11)
-    assert GL.glIsEnabled(0x8D69)
+    assert GL.glIsEnabled(0x8F9D)
 
 
 def test_context_debug(ctx):
@@ -2657,16 +2657,15 @@ def test_primitive_restart(ctx):
     color = ctx.texture((4, 1), 'rgba8unorm')
     fbo = ctx.framebuffer([color])
     program = ctx.program('restart.vert', 'color.frag', uniforms={'color': 'vec4'})
-    for short_index, fmt, restart in [(True, '9H', 0xFFFF), (False, '9I', 0xFFFFFFFF)]:
-        index = ctx.buffer(struct.pack(fmt, 0, 1, 2, 3, restart, 4, 5, 6, 7), index=True)
-        vao = ctx.vertex_array(vertices.bind('2f', 0), index, short_index=short_index, mode='triangle_strip')
-        fbo.clear()
-        fbo.use()
-        program.use()
-        program['color'] = (1.0, 1.0, 1.0, 1.0)
-        vao.render()
-        assert color.read().wait() == b'\xff' * 4 + bytes(8) + b'\xff' * 4
-        ctx.release(vao)
+    index = ctx.buffer(struct.pack('9I', 0, 1, 2, 3, 0xFFFFFFFF, 4, 5, 6, 7), index=True)
+    vao = ctx.vertex_array(vertices.bind('2f', 0), index, mode='triangle_strip')
+    fbo.clear()
+    fbo.use()
+    program.use()
+    program['color'] = (1.0, 1.0, 1.0, 1.0)
+    vao.render()
+    assert color.read().wait() == b'\xff' * 4 + bytes(8) + b'\xff' * 4
+    ctx.release(vao)
     ctx.release(program)
 
 

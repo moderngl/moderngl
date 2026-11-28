@@ -594,7 +594,7 @@ Modules
 
 .. _requirements:
 
-The core needs OpenGL 3.3 core plus the fixed primitive restart index (OpenGL 4.3 or ARB_ES3_compatibility).
+The core needs OpenGL 3.3 core.
 Mesa, the Windows and Linux drivers of the last decade and WebGL2 have it, on macOS use Mesa or ANGLE.
 On top of that, compute shaders, storage buffers and storage images need OpenGL 4.3.
 Newer features are supported through extensions: mesh shaders, indirect draw counts from the GPU, queries, debug output and streaming.
@@ -727,11 +727,11 @@ Context
     ``storage_images`` maps units to textures or ``texture.storage_image()`` tuples.
     The bases are combined first, a slot bound twice is an error, keyword arguments override.
 
-.. py:method:: Context.vertex_array(attributes, index_buffer=None, *, short_index=False, vertices=None, mode='triangles') -> VertexArray
+.. py:method:: Context.vertex_array(attributes, index_buffer=None, *, vertices=None, mode='triangles') -> VertexArray
 
     Create a vertex array from ``buffer.bind()`` attributes.
     ``vertices`` defaults to the count derived from the buffers or the index buffer.
-    Indices are 4 byte unsigned ints, or 2 byte unsigned shorts with ``short_index=True``. The largest value restarts the primitive.
+    Indices are 4 byte unsigned ints. ``0xFFFFFFFF`` restarts the primitive.
 
 .. py:method:: Context.program(vertex_shader, fragment_shader, *, samplers=None, uniform_buffers=None, storage_buffers=None, storage_images=None, uniforms=None) -> Program
 

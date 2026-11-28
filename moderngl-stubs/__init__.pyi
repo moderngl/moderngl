@@ -255,7 +255,6 @@ class Context:
         attributes: Sequence[Attribute],
         index_buffer: Buffer | None = None,
         *,
-        short_index: bool = False,
         vertices: int | None = None,
         mode: Mode = 'triangles',
     ) -> VertexArray: ...
