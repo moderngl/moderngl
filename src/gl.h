@@ -745,8 +745,6 @@ static int load_gl(PyObject * loader) {
         {NULL},
     };
 
-    const int32_t optional_versions[] = {43, 42, 43, 43, 43, 43, 43, 43, 42};
-
     void * optional[sizeof(optional_functions) / sizeof(GLFunction)] = {0};
 
     for (int32_t i = 0; optional_functions[i].name; ++i) {
@@ -775,13 +773,8 @@ static int load_gl(PyObject * loader) {
         *gl_functions[i].ptr = functions[i];
     }
 
-    int32_t major = 0;
-    int32_t minor = 0;
-    glGetIntegerv(GL_MAJOR_VERSION, &major);
-    glGetIntegerv(GL_MINOR_VERSION, &minor);
-
     for (int32_t i = 0; optional_functions[i].name; ++i) {
-        *optional_functions[i].ptr = major * 10 + minor >= optional_versions[i] ? optional[i] : NULL;
+        *optional_functions[i].ptr = optional[i];
     }
 
     Py_XSETREF(gl_loader, loader == Py_None ? NULL : Py_NewRef(loader));

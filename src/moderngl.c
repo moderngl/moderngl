@@ -350,6 +350,7 @@ struct Context {
     int32_t max_uniform_buffers;
     int32_t max_storage_buffers;
     int32_t max_storage_images;
+    int8_t has_modern_features;
     int32_t uniform_buffer_offset_alignment;
     int32_t storage_buffer_offset_alignment;
     int8_t depth_test;
@@ -2582,7 +2583,7 @@ static PyObject * VertexArray_meth_draw_indirect(VertexArray * self, PyObject * 
         return NULL;
     }
 
-    if (!glMultiDrawArraysIndirect) {
+    if (!self->ctx->has_modern_features) {
         PyErr_Format(PyExc_RuntimeError, "draw_indirect is not supported, it needs OpenGL 4.3");
         return NULL;
     }
@@ -3566,7 +3567,7 @@ static Resources * Context_meth_resources(Context * self, PyObject * args, PyObj
         if (unit < 0 || unit >= self->max_storage_images) {
             PyErr_Clear();
             if (!self->max_storage_images) {
-                PyErr_Format(PyExc_RuntimeError, "storage images are not supported, they need OpenGL 4.2");
+                PyErr_Format(PyExc_RuntimeError, "storage images are not supported, they need OpenGL 4.3");
                 return NULL;
             }
             PyErr_Format(PyExc_ValueError, "invalid storage image unit %R, must be between 0 and %d", key, self->max_storage_images - 1);
@@ -3807,7 +3808,7 @@ static Program * create_program(
     PyObject * samplers, PyObject * uniform_buffers, PyObject * storage_buffers, PyObject * storage_images,
     PyObject * declared
 ) {
-    if (compute_shader && !glDispatchCompute) {
+    if (compute_shader && !self->has_modern_features) {
         PyErr_Format(PyExc_RuntimeError, "compute shaders are not supported, they need OpenGL 4.3");
         return NULL;
     }
@@ -3970,7 +3971,7 @@ static Program * create_program(
     }
 
     int32_t active_storage_blocks = 0;
-    if (glGetProgramInterfaceiv) {
+    if (self->has_modern_features) {
         glGetProgramInterfaceiv(program, GL_SHADER_STORAGE_BLOCK, GL_ACTIVE_RESOURCES, &active_storage_blocks);
     }
 
@@ -4265,7 +4266,7 @@ static int check_resources(Context * self, Program * program, Resources * merged
     }
 
     pos = 0;
-    while (glGetProgramResourceIndex && PyDict_Next(program->storage_buffers, &pos, &key, &value)) {
+    while (self->has_modern_features && PyDict_Next(program->storage_buffers, &pos, &key, &value)) {
         const char * name = PyUnicode_Check(key) ? PyUnicode_AsUTF8(key) : NULL;
         int active = name && glGetProgramResourceIndex(program->program, GL_SHADER_STORAGE_BLOCK, name) != GL_INVALID_INDEX;
         if (active && !storage_bindings[PyLong_AsLong(value)]) {
@@ -4440,8 +4441,8 @@ static Pipeline * Context_meth_compute(Context * self, PyObject * args, PyObject
 }
 
 static PyObject * Context_meth_memory_barrier(Context * self, PyObject * args) {
-    if (!glMemoryBarrier) {
-        PyErr_Format(PyExc_RuntimeError, "memory barriers are not supported, they need OpenGL 4.2");
+    if (!self->has_modern_features) {
+        PyErr_Format(PyExc_RuntimeError, "memory barriers are not supported, they need OpenGL 4.3");
         return NULL;
     }
     glMemoryBarrier(GL_ALL_BARRIER_BITS);
@@ -5916,7 +5917,7 @@ static void debug_program(Context * self, PyObject * res, uint32_t program_glo) 
         Py_ssize_t pos = 0;
         while (PyDict_Next(program->storage_buffers, &pos, &key, &value)) {
             const char * name = PyUnicode_Check(key) ? PyUnicode_AsUTF8(key) : NULL;
-            if (!name || !glGetProgramResourceIndex) {
+            if (!name || !self->has_modern_features) {
                 continue;
             }
             if (glGetProgramResourceIndex(program_glo, GL_SHADER_STORAGE_BLOCK, name) != GL_INVALID_INDEX) {
@@ -6104,22 +6105,32 @@ static Context * create_context(PyObject * self) {
         res->default_texture_unit = GL_TEXTURE0 + max_texture_units - 1;
         res->max_samplers = max_texture_units - 1 < MAX_SAMPLERS ? max_texture_units - 1 : MAX_SAMPLERS;
         res->max_uniform_buffers = get_limit(GL_MAX_UNIFORM_BUFFER_BINDINGS, 1, MAX_BUFFERS);
+#ifdef EXTERN_GL
+        res->has_modern_features = 0;
+#else
+        int32_t major = 0;
+        int32_t minor = 0;
+        glGetIntegerv(GL_MAJOR_VERSION, &major);
+        glGetIntegerv(GL_MINOR_VERSION, &minor);
+        int32_t version = major * 100 + minor * 10;
+        res->has_modern_features = version >= 430;
+#endif
         res->max_storage_buffers = 0;
-        if (glDispatchCompute) {
+        if (res->has_modern_features) {
             res->max_storage_buffers = get_limit(GL_MAX_SHADER_STORAGE_BUFFER_BINDINGS, 0, MAX_BUFFERS);
         }
         res->max_storage_images = 0;
-        if (glBindImageTexture) {
+        if (res->has_modern_features) {
             res->max_storage_images = get_limit(GL_MAX_IMAGE_UNITS, 0, MAX_BUFFERS);
         }
         res->uniform_buffer_offset_alignment = 1;
         glGetIntegerv(GL_UNIFORM_BUFFER_OFFSET_ALIGNMENT, &res->uniform_buffer_offset_alignment);
         res->storage_buffer_offset_alignment = 1;
-        if (glDispatchCompute) {
+        if (res->has_modern_features) {
             glGetIntegerv(GL_SHADER_STORAGE_BUFFER_OFFSET_ALIGNMENT, &res->storage_buffer_offset_alignment);
         }
         res->info = Py_BuildValue(
-            "{szszszszszsisisisisisisisOsOsO}",
+            "{szszszszszsisisisisisisisO}",
             "backend", gl_backend,
             "vendor", (const char *)glGetString(GL_VENDOR),
             "renderer", (const char *)glGetString(GL_RENDERER),
@@ -6132,9 +6143,7 @@ static Context * create_context(PyObject * self) {
             "uniform_buffer_offset_alignment", res->uniform_buffer_offset_alignment,
             "max_storage_buffers", res->max_storage_buffers,
             "max_storage_images", res->max_storage_images,
-            "compute", glDispatchCompute ? Py_True : Py_False,
-            "storage_images", glBindImageTexture ? Py_True : Py_False,
-            "draw_indirect", glMultiDrawArraysIndirect ? Py_True : Py_False
+            "limited", res->has_modern_features ? Py_False : Py_True
         );
         res->depth_test = 0;
         res->depth_write = 1;
