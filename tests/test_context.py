@@ -2840,3 +2840,33 @@ def test_released(ctx):
         assert not obj.released and obj in ctx.gc()
         ctx.release(obj)
         assert obj.released and obj not in ctx.gc()
+
+
+def test_explicit_none_arguments(ctx):
+    ctx.resources(samplers=None, uniform_buffers=None, storage_buffers=None, storage_images=None)
+    program = ctx.program(
+        'fullscreen.vert',
+        'color.frag',
+        samplers=None,
+        uniform_buffers=None,
+        storage_buffers=None,
+        storage_images=None,
+        uniforms=None,
+    )
+    ctx.release(program)
+    fbo = ctx.framebuffer([ctx.texture((4, 4)), ctx.texture((4, 4), 'depth24plus-stencil8')])
+    ctx.release(ctx.external_framebuffer(fbo.glo, (4, 4), None))
+    with pytest.raises(TypeError):
+        ctx.resources(samplers=[])
+    with pytest.raises(TypeError):
+        ctx.program('fullscreen.vert', 'color.frag', uniforms=[])
+    if not ctx.info['compute']:
+        return
+    ctx.shaders['empty.comp'] = '''
+        #version 430 core
+        layout (local_size_x = 1) in;
+        void main() {
+        }
+    '''
+    compute = ctx.compute('empty.comp')
+    compute.variant(vertex_array=None, framebuffer=None, resources=None)

@@ -3442,22 +3442,46 @@ static Sampler * Context_meth_sampler(Context * self, PyObject * args, PyObject 
 static Resources * Context_meth_resources(Context * self, PyObject * args, PyObject * kwargs) {
     static char * keywords[] = {"samplers", "uniform_buffers", "storage_buffers", "storage_images", NULL};
 
-    PyObject * samplers = NULL;
-    PyObject * uniform_buffers = NULL;
-    PyObject * storage_buffers = NULL;
-    PyObject * storage_images = NULL;
+    PyObject * samplers = Py_None;
+    PyObject * uniform_buffers = Py_None;
+    PyObject * storage_buffers = Py_None;
+    PyObject * storage_images = Py_None;
 
     PyObject * empty = PyTuple_New(0);
     int args_ok = PyArg_ParseTupleAndKeywords(
-        empty, kwargs, "|$O!O!O!O!", keywords,
-        &PyDict_Type, &samplers, &PyDict_Type, &uniform_buffers,
-        &PyDict_Type, &storage_buffers, &PyDict_Type, &storage_images
+        empty, kwargs, "|$OOOO", keywords,
+        &samplers, &uniform_buffers, &storage_buffers, &storage_images
     );
     Py_DECREF(empty);
 
     if (!args_ok) {
         return NULL;
     }
+
+    if (samplers != Py_None && !PyDict_Check(samplers)) {
+        PyErr_Format(PyExc_TypeError, "samplers must be a dict or None");
+        return NULL;
+    }
+
+    if (uniform_buffers != Py_None && !PyDict_Check(uniform_buffers)) {
+        PyErr_Format(PyExc_TypeError, "uniform_buffers must be a dict or None");
+        return NULL;
+    }
+
+    if (storage_buffers != Py_None && !PyDict_Check(storage_buffers)) {
+        PyErr_Format(PyExc_TypeError, "storage_buffers must be a dict or None");
+        return NULL;
+    }
+
+    if (storage_images != Py_None && !PyDict_Check(storage_images)) {
+        PyErr_Format(PyExc_TypeError, "storage_images must be a dict or None");
+        return NULL;
+    }
+
+    samplers = samplers != Py_None ? samplers : NULL;
+    uniform_buffers = uniform_buffers != Py_None ? uniform_buffers : NULL;
+    storage_buffers = storage_buffers != Py_None ? storage_buffers : NULL;
+    storage_images = storage_images != Py_None ? storage_images : NULL;
 
     Sampler * sampler_slots[MAX_SAMPLERS] = {0};
     BufferRange buffer_slots[MAX_BUFFERS] = {0};
@@ -4017,26 +4041,52 @@ static Program * Context_meth_program(Context * self, PyObject * args, PyObject 
 
     PyObject * vertex_shader = NULL;
     PyObject * fragment_shader = NULL;
-    PyObject * samplers = NULL;
-    PyObject * uniform_buffers = NULL;
-    PyObject * storage_buffers = NULL;
-    PyObject * storage_images = NULL;
-    PyObject * declared = NULL;
+    PyObject * samplers = Py_None;
+    PyObject * uniform_buffers = Py_None;
+    PyObject * storage_buffers = Py_None;
+    PyObject * storage_images = Py_None;
+    PyObject * declared = Py_None;
 
     int args_ok = PyArg_ParseTupleAndKeywords(
-        args, kwargs, "UU|$O!O!O!O!O!", keywords,
+        args, kwargs, "UU|$OOOOO", keywords,
         &vertex_shader, &fragment_shader,
-        &PyDict_Type, &samplers, &PyDict_Type, &uniform_buffers,
-        &PyDict_Type, &storage_buffers, &PyDict_Type, &storage_images,
-        &PyDict_Type, &declared
+        &samplers, &uniform_buffers, &storage_buffers, &storage_images, &declared
     );
 
     if (!args_ok) {
         return NULL;
     }
 
+    if (samplers != Py_None && !PyDict_Check(samplers)) {
+        PyErr_Format(PyExc_TypeError, "samplers must be a dict or None");
+        return NULL;
+    }
+
+    if (uniform_buffers != Py_None && !PyDict_Check(uniform_buffers)) {
+        PyErr_Format(PyExc_TypeError, "uniform_buffers must be a dict or None");
+        return NULL;
+    }
+
+    if (storage_buffers != Py_None && !PyDict_Check(storage_buffers)) {
+        PyErr_Format(PyExc_TypeError, "storage_buffers must be a dict or None");
+        return NULL;
+    }
+
+    if (storage_images != Py_None && !PyDict_Check(storage_images)) {
+        PyErr_Format(PyExc_TypeError, "storage_images must be a dict or None");
+        return NULL;
+    }
+
+    if (declared != Py_None && !PyDict_Check(declared)) {
+        PyErr_Format(PyExc_TypeError, "uniforms must be a dict or None");
+        return NULL;
+    }
+
     return create_program(
-        self, vertex_shader, fragment_shader, NULL, samplers, uniform_buffers, storage_buffers, storage_images, declared
+        self, vertex_shader, fragment_shader, NULL,
+        samplers != Py_None ? samplers : NULL, uniform_buffers != Py_None ? uniform_buffers : NULL,
+        storage_buffers != Py_None ? storage_buffers : NULL, storage_images != Py_None ? storage_images : NULL,
+        declared != Py_None ? declared : NULL
     );
 }
 
@@ -4607,20 +4657,31 @@ static Pipeline * Pipeline_meth_variant(Pipeline * self, PyObject * args, PyObje
     static char * keywords[] = {"vertex_array", "framebuffer", "resources", NULL};
 
     Context * ctx = self->ctx;
-    VertexArray * vertex_array = NULL;
-    Framebuffer * framebuffer = NULL;
+    PyObject * vertex_array_arg = Py_None;
+    PyObject * framebuffer_arg = Py_None;
     PyObject * resources_arg = NULL;
 
     int args_ok = PyArg_ParseTupleAndKeywords(
-        args, kwargs, "|$O!O!O", keywords,
-        ctx->module_state->VertexArray_type, &vertex_array,
-        ctx->module_state->Framebuffer_type, &framebuffer,
-        &resources_arg
+        args, kwargs, "|$OOO", keywords,
+        &vertex_array_arg, &framebuffer_arg, &resources_arg
     );
 
     if (!args_ok) {
         return NULL;
     }
+
+    if (vertex_array_arg != Py_None && Py_TYPE(vertex_array_arg) != ctx->module_state->VertexArray_type) {
+        PyErr_Format(PyExc_TypeError, "vertex_array must be a VertexArray or None");
+        return NULL;
+    }
+
+    if (framebuffer_arg != Py_None && Py_TYPE(framebuffer_arg) != ctx->module_state->Framebuffer_type) {
+        PyErr_Format(PyExc_TypeError, "framebuffer must be a Framebuffer or None");
+        return NULL;
+    }
+
+    VertexArray * vertex_array = vertex_array_arg != Py_None ? (VertexArray *)vertex_array_arg : NULL;
+    Framebuffer * framebuffer = framebuffer_arg != Py_None ? (Framebuffer *)framebuffer_arg : NULL;
 
     if (self->compute && (vertex_array || framebuffer || !resources_arg)) {
         PyErr_Format(PyExc_TypeError, "compute variants take resources only");
@@ -4867,6 +4928,10 @@ static Framebuffer * Context_meth_external_framebuffer(Context * self, PyObject 
 
     if (!args_ok) {
         return NULL;
+    }
+
+    if (formats == Py_None) {
+        formats = NULL;
     }
 
     PyObject * default_formats = formats ? NULL : Py_BuildValue("(ss)", "rgba8unorm", "depth24plus-stencil8");
