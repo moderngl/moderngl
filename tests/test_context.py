@@ -523,7 +523,6 @@ def test_info(ctx):
         'max_storage_images',
         'compute',
         'storage_images',
-        'first_instance',
         'draw_indirect',
     }
     assert isinstance(ctx.info['version'], str)
@@ -2079,7 +2078,6 @@ print('ok', flush=True)
 def test_info_backend(ctx):
     assert ctx.info['backend'] == 'gl'
     assert isinstance(ctx.info['compute'], bool)
-    assert isinstance(ctx.info['first_instance'], bool)
     assert isinstance(ctx.info['draw_indirect'], bool)
     assert ctx.info['max_storage_buffers'] >= 0
     assert isinstance(ctx.info['storage_images'], bool)
@@ -2144,49 +2142,6 @@ def test_pipeline_use_resources(ctx):
     ctx.resources(uniform_buffers={0: blue}).use()
     empty(ctx).draw(3)
     assert color.read().wait() == bytes([0, 0, 255, 255])
-
-
-def test_first_instance(ctx):
-    ctx.shaders['first_instance.vert'] = '''
-        #version 330 core
-        layout (location = 0) in vec4 in_color;
-        out vec4 v_color;
-        vec2 positions[3] = vec2[](vec2(-1.0, -1.0), vec2(3.0, -1.0), vec2(-1.0, 3.0));
-        void main() {
-            gl_Position = vec4(positions[gl_VertexID], 0.0, 1.0);
-            v_color = in_color;
-        }
-    '''
-    ctx.shaders['first_instance.frag'] = '''
-        #version 330 core
-        in vec4 v_color;
-        layout (location = 0) out vec4 out_color;
-        void main() {
-            out_color = v_color;
-        }
-    '''
-    colors = ctx.buffer(struct.pack('8f', 1.0, 0.0, 0.0, 1.0, 0.0, 0.0, 1.0, 1.0))
-    vao = ctx.vertex_array(colors.bind('4f /i', 0))
-    color = ctx.texture((1, 1), 'rgba8unorm')
-    fbo = ctx.framebuffer([color])
-    pipeline = ctx.pipeline('first_instance.vert', 'first_instance.frag', vertex_array=vao, vertices=3, framebuffer=fbo)
-    pipeline.run()
-    assert color.read().wait() == bytes([255, 0, 0, 255])
-    assert pipeline.first_instance == 0
-    pipeline.first_instance = 1
-    if not ctx.info['first_instance']:
-        with pytest.raises(RuntimeError, match='first_instance'):
-            pipeline.run()
-        return
-    pipeline.run()
-    assert color.read().wait() == bytes([0, 0, 255, 255])
-    pipeline.use()
-    vao.draw(3, first_instance=0)
-    assert color.read().wait() == bytes([255, 0, 0, 255])
-    vao.draw(3, first_instance=1)
-    assert color.read().wait() == bytes([0, 0, 255, 255])
-    with pytest.raises(ValueError):
-        vao.draw(3, first_instance=-1)
 
 
 COMPUTE_SHADER = '''

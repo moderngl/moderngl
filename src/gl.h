@@ -197,8 +197,6 @@ static THREAD_LOCAL void (GLAPI * glShaderStorageBlockBinding)(uint32_t program,
 static THREAD_LOCAL void (GLAPI * glGetProgramInterfaceiv)(uint32_t program, uint32_t program_interface, uint32_t pname, int32_t * params) = NULL;
 static THREAD_LOCAL void (GLAPI * glGetProgramResourceName)(uint32_t program, uint32_t program_interface, uint32_t index, int32_t size, int32_t * length, char * name) = NULL;
 static THREAD_LOCAL uint32_t (GLAPI * glGetProgramResourceIndex)(uint32_t program, uint32_t program_interface, const char * name) = NULL;
-static THREAD_LOCAL void (GLAPI * glDrawArraysInstancedBaseInstance)(uint32_t mode, int32_t first, int32_t count, int32_t instances, uint32_t base_instance) = NULL;
-static THREAD_LOCAL void (GLAPI * glDrawElementsInstancedBaseVertexBaseInstance)(uint32_t mode, int32_t count, uint32_t type, const void * indices, int32_t instances, int32_t base_vertex, uint32_t base_instance) = NULL;
 static THREAD_LOCAL void (GLAPI * glMultiDrawArraysIndirect)(uint32_t mode, const void * indirect, int32_t count, int32_t stride) = NULL;
 static THREAD_LOCAL void (GLAPI * glMultiDrawElementsIndirect)(uint32_t mode, uint32_t type, const void * indirect, int32_t count, int32_t stride) = NULL;
 static THREAD_LOCAL void (GLAPI * glFramebufferRenderbuffer)(uint32_t target, uint32_t attachment, uint32_t renderbuffer_target, uint32_t renderbuffer) = (void *)gl_trap;
@@ -741,15 +739,13 @@ static int load_gl(PyObject * loader) {
         {"glGetProgramInterfaceiv", (void **)&glGetProgramInterfaceiv},
         {"glGetProgramResourceName", (void **)&glGetProgramResourceName},
         {"glGetProgramResourceIndex", (void **)&glGetProgramResourceIndex},
-        {"glDrawArraysInstancedBaseInstance", (void **)&glDrawArraysInstancedBaseInstance},
-        {"glDrawElementsInstancedBaseVertexBaseInstance", (void **)&glDrawElementsInstancedBaseVertexBaseInstance},
         {"glMultiDrawArraysIndirect", (void **)&glMultiDrawArraysIndirect},
         {"glMultiDrawElementsIndirect", (void **)&glMultiDrawElementsIndirect},
         {"glBindImageTexture", (void **)&glBindImageTexture},
         {NULL},
     };
 
-    const int32_t optional_versions[] = {43, 42, 43, 43, 43, 43, 42, 42, 43, 43, 42};
+    const int32_t optional_versions[] = {43, 42, 43, 43, 43, 43, 43, 43, 42};
 
     void * optional[sizeof(optional_functions) / sizeof(GLFunction)] = {0};
 
@@ -942,8 +938,6 @@ static void (* glShaderStorageBlockBinding)(uint32_t program, uint32_t index, ui
 static void (* glGetProgramInterfaceiv)(uint32_t program, uint32_t program_interface, uint32_t pname, int32_t * params) = NULL;
 static void (* glGetProgramResourceName)(uint32_t program, uint32_t program_interface, uint32_t index, int32_t size, int32_t * length, char * name) = NULL;
 static uint32_t (* glGetProgramResourceIndex)(uint32_t program, uint32_t program_interface, const char * name) = NULL;
-static void (* glDrawArraysInstancedBaseInstance)(uint32_t mode, int32_t first, int32_t count, int32_t instances, uint32_t base_instance) = NULL;
-static void (* glDrawElementsInstancedBaseVertexBaseInstance)(uint32_t mode, int32_t count, uint32_t type, const void * indices, int32_t instances, int32_t base_vertex, uint32_t base_instance) = NULL;
 static void (* glMultiDrawArraysIndirect)(uint32_t mode, const void * indirect, int32_t count, int32_t stride) = NULL;
 static void (* glMultiDrawElementsIndirect)(uint32_t mode, uint32_t type, const void * indirect, int32_t count, int32_t stride) = NULL;
 static void (* glBindImageTexture)(uint32_t unit, uint32_t texture, int32_t level, uint8_t layered, int32_t layer, uint32_t access, uint32_t format) = NULL;

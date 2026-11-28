@@ -190,9 +190,8 @@ class VertexArray:
         vertices: int | None = None,
         instances: int = 1,
         first: int = 0,
-        first_instance: int = 0,
     ) -> None: ...
-    def draw(self, vertices: int, first: int = 0, *, instances: int = 1, first_instance: int = 0, mode: Mode | None = None) -> None: ...
+    def draw(self, vertices: int, first: int = 0, *, instances: int = 1, mode: Mode | None = None) -> None: ...
     def draw_indirect(self, buffer: Buffer, count: int = 1, offset: int = 0, *, mode: Mode | None = None) -> None: ...
 
 class Program:
@@ -210,7 +209,6 @@ class Pipeline:
     vertices: int
     instances: int
     first: int
-    first_instance: int
     group_count: IVec3
     viewport: IVec4 | None
     scissor: IVec4 | None
@@ -311,7 +309,6 @@ class Context:
         vertices: int | None = None,
         instances: int = 1,
         first: int = 0,
-        first_instance: int = 0,
         mode: Mode | None = None,
         viewport: IVec4 | None = None,
         scissor: IVec4 | None = None,

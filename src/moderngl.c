@@ -310,7 +310,6 @@ typedef struct Pipeline {
     int32_t vertices;
     int32_t instances;
     int32_t first;
-    int32_t first_instance;
     int32_t group_count[3];
     int8_t compute;
     uint32_t mode;
@@ -2468,41 +2467,24 @@ static PyObject * Resources_get_storage_images(Resources * self, void * closure)
     return res;
 }
 
-static PyObject * draw_vertex_array(
-    VertexArray * self, uint32_t mode, int32_t first, int32_t vertices, int32_t instances, int32_t first_instance
-) {
+static PyObject * draw_vertex_array(VertexArray * self, uint32_t mode, int32_t first, int32_t vertices, int32_t instances) {
     if (!self->ctx->bound_program) {
         PyErr_Format(PyExc_RuntimeError, "no program is bound, call program.use() first");
         return NULL;
     }
 
-    if (vertices < 0 || instances < 0 || first < 0 || first_instance < 0) {
-        PyErr_Format(PyExc_ValueError, "vertices, instances, first and first_instance must not be negative");
-        return NULL;
-    }
-
-    if (first_instance && !glDrawArraysInstancedBaseInstance) {
-        PyErr_Format(PyExc_RuntimeError, "first_instance is not supported, it needs OpenGL 4.2");
+    if (vertices < 0 || instances < 0 || first < 0) {
+        PyErr_Format(PyExc_ValueError, "vertices, instances and first must not be negative");
         return NULL;
     }
 
     if (!self->index_type) {
-        if (first_instance) {
-            glDrawArraysInstancedBaseInstance(mode, first, vertices, instances, first_instance);
-        } else {
-            glDrawArraysInstanced(mode, first, vertices, instances);
-        }
+        glDrawArraysInstanced(mode, first, vertices, instances);
         Py_RETURN_NONE;
     }
 
     void * offset = (void *)(intptr_t)(first * self->index_size);
-    if (first_instance) {
-        glDrawElementsInstancedBaseVertexBaseInstance(
-            mode, vertices, self->index_type, offset, instances, 0, first_instance
-        );
-    } else {
-        glDrawElementsInstanced(mode, vertices, self->index_type, offset, instances);
-    }
+    glDrawElementsInstanced(mode, vertices, self->index_type, offset, instances);
     Py_RETURN_NONE;
 }
 
@@ -2516,17 +2498,16 @@ static PyObject * VertexArray_meth_use(VertexArray * self, PyObject * args) {
 }
 
 static PyObject * VertexArray_meth_render(VertexArray * self, PyObject * args, PyObject * kwargs) {
-    static char * keywords[] = {"mode", "vertices", "instances", "first", "first_instance", NULL};
+    static char * keywords[] = {"mode", "vertices", "instances", "first", NULL};
 
     const char * mode_arg = NULL;
     PyObject * vertices_arg = Py_None;
     int32_t instances = 1;
     int32_t first = 0;
-    int32_t first_instance = 0;
 
     int args_ok = PyArg_ParseTupleAndKeywords(
-        args, kwargs, "|$zOiii", keywords,
-        &mode_arg, &vertices_arg, &instances, &first, &first_instance
+        args, kwargs, "|$zOii", keywords,
+        &mode_arg, &vertices_arg, &instances, &first
     );
 
     if (!args_ok) {
@@ -2551,21 +2532,20 @@ static PyObject * VertexArray_meth_render(VertexArray * self, PyObject * args, P
         return NULL;
     }
 
-    return draw_vertex_array(self, mode, first, vertices, instances, first_instance);
+    return draw_vertex_array(self, mode, first, vertices, instances);
 }
 
 static PyObject * VertexArray_meth_draw(VertexArray * self, PyObject * args, PyObject * kwargs) {
-    static char * keywords[] = {"vertices", "first", "instances", "first_instance", "mode", NULL};
+    static char * keywords[] = {"vertices", "first", "instances", "mode", NULL};
 
     int32_t vertices = 0;
     int32_t first = 0;
     int32_t instances = 1;
-    int32_t first_instance = 0;
     const char * mode_arg = NULL;
 
     int args_ok = PyArg_ParseTupleAndKeywords(
-        args, kwargs, "i|i$iiz", keywords,
-        &vertices, &first, &instances, &first_instance, &mode_arg
+        args, kwargs, "i|i$iz", keywords,
+        &vertices, &first, &instances, &mode_arg
     );
 
     if (!args_ok) {
@@ -2582,7 +2562,7 @@ static PyObject * VertexArray_meth_draw(VertexArray * self, PyObject * args, PyO
         return NULL;
     }
 
-    return draw_vertex_array(self, mode, first, vertices, instances, first_instance);
+    return draw_vertex_array(self, mode, first, vertices, instances);
 }
 
 static PyObject * VertexArray_meth_draw_indirect(VertexArray * self, PyObject * args, PyObject * kwargs) {
@@ -2956,9 +2936,7 @@ static PyObject * Pipeline_meth_run(Pipeline * self, PyObject * args) {
         Py_RETURN_NONE;
     }
 
-    PyObject * res = draw_vertex_array(
-        self->vertex_array, self->mode, self->first, self->vertices, self->instances, self->first_instance
-    );
+    PyObject * res = draw_vertex_array(self->vertex_array, self->mode, self->first, self->vertices, self->instances);
     apply_viewport(self->ctx, &self->framebuffer->viewport);
     apply_scissor(self->ctx, self->framebuffer->has_scissor, &self->framebuffer->scissor);
     return res;
@@ -4385,7 +4363,6 @@ static Pipeline * new_pipeline(Context * self, Program * program, PyObject * res
     res->vertices = 0;
     res->instances = 1;
     res->first = 0;
-    res->first_instance = 0;
     res->group_count[0] = 1;
     res->group_count[1] = 1;
     res->group_count[2] = 1;
@@ -4474,8 +4451,8 @@ static PyObject * Context_meth_memory_barrier(Context * self, PyObject * args) {
 static Pipeline * Context_meth_pipeline(Context * self, PyObject * args, PyObject * kwargs) {
     static char * keywords[] = {
         "vertex_shader", "fragment_shader", "samplers", "uniform_buffers", "storage_buffers", "storage_images",
-        "uniforms", "vertex_array", "framebuffer", "resources", "vertices", "instances", "first", "first_instance",
-        "mode", "viewport", "scissor", "polygon_offset", "depth_test", "depth_write", "depth_func", "cull_face",
+        "uniforms", "vertex_array", "framebuffer", "resources", "vertices", "instances", "first", "mode",
+        "viewport", "scissor", "polygon_offset", "depth_test", "depth_write", "depth_func", "cull_face",
         "blend", "stencil", NULL,
     };
 
@@ -4492,7 +4469,6 @@ static Pipeline * Context_meth_pipeline(Context * self, PyObject * args, PyObjec
     PyObject * vertices_arg = Py_None;
     int32_t instances = 1;
     int32_t first = 0;
-    int32_t first_instance = 0;
     const char * mode_arg = NULL;
     PyObject * viewport_arg = Py_None;
     PyObject * scissor_arg = Py_None;
@@ -4505,10 +4481,10 @@ static Pipeline * Context_meth_pipeline(Context * self, PyObject * args, PyObjec
     PyObject * stencil_arg = Py_None;
 
     int args_ok = PyArg_ParseTupleAndKeywords(
-        args, kwargs, "UU|$OOOOOO!O!OOiiizOOOppszOO", keywords,
+        args, kwargs, "UU|$OOOOOO!O!OOiizOOOppszOO", keywords,
         &vertex_shader, &fragment_shader, &samplers, &uniform_buffers, &storage_buffers, &storage_images, &uniforms,
         self->module_state->VertexArray_type, &vertex_array, self->module_state->Framebuffer_type, &framebuffer,
-        &resources_arg, &vertices_arg, &instances, &first, &first_instance, &mode_arg,
+        &resources_arg, &vertices_arg, &instances, &first, &mode_arg,
         &viewport_arg, &scissor_arg, &polygon_offset_arg,
         &depth_test, &depth_write, &depth_func_arg, &cull_face_arg, &blend_arg, &stencil_arg
     );
@@ -4529,8 +4505,8 @@ static Pipeline * Context_meth_pipeline(Context * self, PyObject * args, PyObjec
 
     int32_t vertices = vertices_arg != Py_None ? (int32_t)PyLong_AsLong(vertices_arg) : vertex_array->vertices;
 
-    if (vertices < 0 || instances < 0 || first < 0 || first_instance < 0) {
-        PyErr_Format(PyExc_ValueError, "vertices, instances, first and first_instance must not be negative");
+    if (vertices < 0 || instances < 0 || first < 0) {
+        PyErr_Format(PyExc_ValueError, "vertices, instances and first must not be negative");
         return NULL;
     }
 
@@ -4594,7 +4570,6 @@ static Pipeline * Context_meth_pipeline(Context * self, PyObject * args, PyObjec
     res->vertices = vertices;
     res->instances = instances;
     res->first = first;
-    res->first_instance = first_instance;
     res->mode = mode;
     res->depth_test = (int8_t)depth_test;
     res->depth_write = (int8_t)depth_write;
@@ -4722,7 +4697,6 @@ static Pipeline * Pipeline_meth_variant(Pipeline * self, PyObject * args, PyObje
     res->vertices = self->compute ? 0 : vertex_array->vertices;
     res->instances = self->instances;
     res->first = self->first;
-    res->first_instance = self->first_instance;
     memcpy(res->group_count, self->group_count, sizeof(res->group_count));
     res->mode = self->mode;
     res->has_viewport = self->has_viewport;
@@ -6145,7 +6119,7 @@ static Context * create_context(PyObject * self) {
             glGetIntegerv(GL_SHADER_STORAGE_BUFFER_OFFSET_ALIGNMENT, &res->storage_buffer_offset_alignment);
         }
         res->info = Py_BuildValue(
-            "{szszszszszsisisisisisisisOsOsOsO}",
+            "{szszszszszsisisisisisisisOsOsO}",
             "backend", gl_backend,
             "vendor", (const char *)glGetString(GL_VENDOR),
             "renderer", (const char *)glGetString(GL_RENDERER),
@@ -6160,7 +6134,6 @@ static Context * create_context(PyObject * self) {
             "max_storage_images", res->max_storage_images,
             "compute", glDispatchCompute ? Py_True : Py_False,
             "storage_images", glBindImageTexture ? Py_True : Py_False,
-            "first_instance", glDrawArraysInstancedBaseInstance ? Py_True : Py_False,
             "draw_indirect", glMultiDrawArraysIndirect ? Py_True : Py_False
         );
         res->depth_test = 0;
@@ -6619,7 +6592,6 @@ static PyMemberDef Pipeline_members[] = {
     {"vertices", Py_T_INT, offsetof(Pipeline, vertices), 0, NULL},
     {"instances", Py_T_INT, offsetof(Pipeline, instances), 0, NULL},
     {"first", Py_T_INT, offsetof(Pipeline, first), 0, NULL},
-    {"first_instance", Py_T_INT, offsetof(Pipeline, first_instance), 0, NULL},
     {0},
 };
 

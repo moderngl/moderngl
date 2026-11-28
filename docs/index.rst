@@ -133,7 +133,7 @@ Without a window, ``moderngl.headless_context()`` makes a hidden OpenGL 3.3 core
     ...
     headless.release()
 
-``ctx.info`` holds the backend (``'gl'`` or ``'webgl'``), vendor, renderer, version, the limits in use and the optional features: ``compute``, ``storage_images``, ``first_instance`` and ``draw_indirect``.
+``ctx.info`` holds the backend (``'gl'`` or ``'webgl'``), vendor, renderer, version, the limits in use and the optional features: ``compute``, ``storage_images`` and ``draw_indirect``.
 Include it when reporting bugs.
 
 .. _headless:
@@ -440,7 +440,7 @@ Uniform values set on the pipeline are stored and uploaded on every run.
 - Every sampler and uniform block of the shader must have a matching resource.
 - The state not given is the default: no depth test, no culling, no blending, no stencil.
 - The viewport defaults to the whole framebuffer.
-- ``vertices``, ``instances``, ``first``, ``first_instance`` and ``viewport`` can be changed after creation.
+- ``vertices``, ``instances``, ``first`` and ``viewport`` can be changed after creation.
 - After a run the bound objects and state of the context match the pipeline.
 
 ``pipeline.use()`` binds everything without drawing, for drawing ranges of the vertex array with ``vertex_array.draw()``.
@@ -453,11 +453,8 @@ Other resources with the same layout can be swapped in with ``resources.use()`` 
         material.use()
         vertex_array.draw(vertices, first)
 
-``first_instance`` offsets per instance attributes, a per instance index attribute selects per object data.
-It needs OpenGL 4.2 and is not available in WebGL2. ``gl_InstanceID`` does not include it.
-
 ``vertex_array.draw_indirect(buffer, count)`` draws ranges read from a buffer, a compute shader can write them.
-Each command is 16 bytes ``(vertices, instances, first, first_instance)`` as uint, indexed vertex arrays take 20 bytes ``(indices, instances, first_index, base_vertex, first_instance)``.
+Each command is 16 bytes ``(vertices, instances, first, base_instance)`` as uint, indexed vertex arrays take 20 bytes ``(indices, instances, first_index, base_vertex, base_instance)``.
 It needs OpenGL 4.3 and is not available in WebGL2.
 
 Compute
@@ -745,7 +742,7 @@ Context
     Create a framebuffer from textures or ``texture.attachment()`` tuples.
     Color attachments first, depth or depth-stencil last. All attachments must have the same size and all or none multisampled.
 
-.. py:method:: Context.pipeline(vertex_shader, fragment_shader, *, samplers=None, uniform_buffers=None, storage_buffers=None, storage_images=None, uniforms=None, vertex_array, framebuffer, resources=None, vertices=None, instances=1, first=0, first_instance=0, mode=None, viewport=None, depth_test=False, depth_write=True, depth_func='less', cull_face=None, blend=None, stencil=None) -> Pipeline
+.. py:method:: Context.pipeline(vertex_shader, fragment_shader, *, samplers=None, uniform_buffers=None, storage_buffers=None, storage_images=None, uniforms=None, vertex_array, framebuffer, resources=None, vertices=None, instances=1, first=0, mode=None, viewport=None, depth_test=False, depth_write=True, depth_func='less', cull_face=None, blend=None, stencil=None) -> Pipeline
 
     Create a pipeline with a private program and its full state.
     ``blend`` and ``stencil`` take the keyword arguments of ``ctx.blend()`` and ``ctx.stencil()`` as a dict.
@@ -1067,14 +1064,14 @@ VertexArray
 
     Bind the vertex array for ``draw()``.
 
-.. py:method:: VertexArray.render(*, mode=None, vertices=None, instances=1, first=0, first_instance=0)
+.. py:method:: VertexArray.render(*, mode=None, vertices=None, instances=1, first=0)
 
     Bind and draw with the bound program and framebuffer.
     ``mode`` and ``vertices`` default to the vertex array.
 
-.. py:method:: VertexArray.draw(vertices, first=0, *, instances=1, first_instance=0, mode=None)
+.. py:method:: VertexArray.draw(vertices, first=0, *, instances=1, mode=None)
 
-    Draw an explicit range, the vertex array must be bound. ``first_instance`` needs OpenGL 4.2.
+    Draw an explicit range, the vertex array must be bound.
 
 .. py:method:: VertexArray.draw_indirect(buffer, count=1, offset=0, *, mode=None)
 
@@ -1196,7 +1193,7 @@ Pipeline
     A new pipeline with the same program and state, drawing a different vertex array into a different framebuffer with different resources.
     Nothing is linked, only the resources are checked against the program.
     The framebuffer must have the same formats and multisampling, the vertex array the same locations, formats, strides and divisors.
-    The mode, the state, viewport, scissor, instances, first and first_instance are copied, ``vertices`` comes from the vertex array. Uniform values start at zero.
+    The mode, the state, viewport, scissor, instances and first are copied, ``vertices`` comes from the vertex array. Uniform values start at zero.
     A compute variant takes ``resources`` only and copies ``group_count``.
 
 .. py:attribute:: Pipeline.program
@@ -1233,11 +1230,6 @@ Pipeline
     :type: int
 
     The first vertex or index, writable.
-
-.. py:attribute:: Pipeline.first_instance
-    :type: int
-
-    The first instance, writable. Needs OpenGL 4.2 when not zero.
 
 .. py:attribute:: Pipeline.group_count
     :type: tuple[int, int, int]
