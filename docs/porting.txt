@@ -59,7 +59,7 @@ Vertex arrays
 - vao.transform, render_indirect and the scope argument do not exist. Indirect drawing is an extension.
 
 Textures and samplers
-- ctx.texture(size, components, data, dtype='f1') becomes ctx.texture(size, 'rgba8unorm', data). Formats: 1, 2 or 4 components named r, rg, rgba, with 8unorm, 8snorm, 8uint, 8sint, 16uint, 16sint, 16float, 32uint, 32sint, 32float. dtype 'f1' maps to 8unorm, 'f2' to 16float, 'f4' to 32float, 'u1' to 8uint, 'i4' to 32sint and so on. Also bgra8unorm and rgb10a2unorm.
+- ctx.texture(size, components, data, dtype='f1') becomes ctx.texture(size, 'rgba8unorm', data). Formats: 1, 2 or 4 components named r, rg, rgba, with 8unorm, 8snorm, 8uint, 8sint, 16uint, 16sint, 16float, 32uint, 32sint, 32float. dtype 'f1' maps to 8unorm, 'f2' to 16float, 'f4' to 32float, 'u1' to 8uint, 'i4' to 32sint and so on. Also rgb10a2unorm.
 - 3 component textures do not exist, pad RGB data to RGBA, for example with Pillow image.convert('RGBA').
 - ctx.depth_texture(size) becomes ctx.texture(size, 'depth24plus'), also 'depth16unorm', 'depth32float' and 'depth24plus-stencil8'.
 - ctx.renderbuffer(size) becomes ctx.texture(size, format), a texture that is never sampled costs the same. ctx.renderbuffer(size, samples=4) and samples=4 become multisampled=True, which always means 4 samples and is a renderbuffer internally. Other sample counts are not supported.
@@ -82,7 +82,7 @@ Framebuffers
 - ctx.clear(...) becomes ctx.screen.clear_color = ... then ctx.screen.clear(), but usually you clear your own framebuffer and present.
 - fbo.use() stays and applies framebuffer.viewport and framebuffer.scissor. fbo.scissor = (x, y, w, h) stays, None disables it. ctx.scissor becomes ctx.bound_framebuffer.scissor. Clears and copies ignore the scissor. color_mask is not wrapped, call OpenGL directly and restore.
 - fbo.read(...) becomes reading a texture: render into a texture, resolve if multisampled, texture.read().wait(). On OpenGL the read happens right away and the request is already ready. request.is_ready() checks without waiting, in the browser wait() raises until it is ready.
-- ctx.copy_framebuffer(dst, src) becomes ctx.copy_texture(src, dst). Note the source comes first. dst_size with filter='linear' scales, flip_y=True mirrors.
+- ctx.copy_framebuffer(dst, src) becomes ctx.copy_texture(src, dst). Note the source comes first. Copies are 1:1, scaling and flipping is a fullscreen pass.
 
 State
 - ctx.enable(moderngl.DEPTH_TEST) becomes ctx.depth_test = True. ctx.enable(moderngl.CULL_FACE) becomes ctx.cull_face = 'back'. ctx.enable(moderngl.BLEND) with ctx.blend_func = moderngl.SRC_ALPHA, moderngl.ONE_MINUS_SRC_ALPHA becomes ctx.blend('src_alpha', 'one_minus_src_alpha'). ctx.blend() with no arguments disables blending. ctx.blend_equation becomes the equation argument.
@@ -103,7 +103,7 @@ Pipelines (new, optional)
 - Use pipelines for fixed passes like post processing, direct rendering for dynamic scenes.
 
 Cleanup
-- obj.release() becomes ctx.release(obj). ctx.release('all') releases everything. ctx.release() without an argument releases everything and the context itself, like ctx.release() in ModernGL 5. ctx.release('shader_cache') deletes the compiled shaders, existing programs keep working. ctx.gc() lists unreleased objects, pipelines included. Releasing twice is fine. ctx.gc_mode does not exist, the Python garbage collector never frees OpenGL objects.
+- obj.release() becomes ctx.release(obj). ctx.release('all') releases everything. ctx.release('context') releases everything and the context itself, like ctx.release() in ModernGL 5, an argument is required. ctx.release('shader_cache') deletes the compiled shaders, existing programs keep working. ctx.gc() lists unreleased objects, pipelines included. Releasing twice is fine. ctx.gc_mode does not exist, the Python garbage collector never frees OpenGL objects.
 
 Helpers
 - moderngl.camera(eye, target, up=(0, 0, 1), fov=60.0, aspect=1.0, near=0.1, far=1000.0) returns a column major mat4 view projection as 64 bytes for a uniform buffer. The default up axis is z. fov=0.0 gives an orthographic projection.

@@ -132,7 +132,6 @@ ctx.shaders['plasma.frag'] = '''
 
 size = pygame.display.get_window_size()
 image = ctx.texture(size, 'rgba8unorm')
-frame = ctx.texture(size, 'bgra8unorm')
 framebuffer = ctx.framebuffer([image])
 
 plasma = ctx.pipeline(
@@ -150,8 +149,8 @@ readback = Readback(streaming, size[0] * size[1] * 4)
 encoder = subprocess.Popen(
     [
         'ffmpeg', '-y', '-loglevel', 'error',
-        '-f', 'rawvideo', '-pix_fmt', 'bgra', '-s', f'{size[0]}x{size[1]}', '-r', '60', '-i', '-',
-        '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '18', '-pix_fmt', 'yuv420p', 'temp_streaming.mkv',
+        '-f', 'rawvideo', '-pix_fmt', 'rgba', '-s', f'{size[0]}x{size[1]}', '-r', '60', '-i', '-',
+        '-vf', 'vflip', '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '18', '-pix_fmt', 'yuv420p', 'temp_streaming.mkv',
     ],
     stdin=subprocess.PIPE,
 )
@@ -172,9 +171,7 @@ while True:
     ctx.start_frame()
     plasma['time'] = frames / 60.0
     plasma.run()
-    ctx.copy_texture(image, frame, flip_y=True)
-
-    ready = readback.push(frame)
+    ready = readback.push(image)
     if ready is not None:
         encoder.stdin.write(ready)
 

@@ -7,7 +7,6 @@ enum {
     GL_ALWAYS = 0x0207,
     GL_ARRAY_BUFFER = 0x8892,
     GL_BACK = 0x0405,
-    GL_BGRA = 0x80E1,
     GL_BLEND = 0x0BE2,
     GL_BOOL = 0x8B56,
     GL_BOOL_VEC2 = 0x8B57,

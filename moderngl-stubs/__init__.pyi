@@ -16,7 +16,6 @@ ImageFormat = Literal[
     'r8unorm',
     'rg8unorm',
     'rgba8unorm',
-    'bgra8unorm',
     'r8snorm',
     'rg8snorm',
     'rgba8snorm',
@@ -369,9 +368,6 @@ class Context:
         *,
         src_offset: IVec2 | None = None,
         dst_offset: IVec2 | None = None,
-        dst_size: IVec2 | None = None,
-        filter: Literal['nearest', 'linear'] = 'nearest',
-        flip_y: bool = False,
     ) -> None: ...
     def copy_buffer_to_texture(
         self,

@@ -21,7 +21,6 @@ image = ctx.texture(size, 'rgba8unorm', multisampled=True)
 resolved = ctx.texture(size, 'rgba8unorm')
 framebuffer = ctx.framebuffer([image])
 framebuffer.clear_color = (0.05, 0.05, 0.05, 1.0)
-output = ctx.texture(size, 'bgra8unorm')
 
 ctx.shaders['capture.vert'] = '''
     #version 330 core
@@ -73,8 +72,8 @@ pipeline = ctx.pipeline(
 encoder = subprocess.Popen(
     [
         'ffmpeg', '-y', '-loglevel', 'error',
-        '-f', 'rawvideo', '-pix_fmt', 'bgra', '-s', f'{size[0]}x{size[1]}', '-r', '60', '-i', '-',
-        '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '18', '-pix_fmt', 'yuv420p', 'temp_capture.mkv',
+        '-f', 'rawvideo', '-pix_fmt', 'rgba', '-s', f'{size[0]}x{size[1]}', '-r', '60', '-i', '-',
+        '-vf', 'vflip', '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '18', '-pix_fmt', 'yuv420p', 'temp_capture.mkv',
     ],
     stdin=subprocess.PIPE,
 )
@@ -85,8 +84,7 @@ for i in range(180):
     pipeline['time'] = i / 180.0 * 2.0 * 3.14159265
     pipeline.run()
     ctx.copy_texture(image, resolved)
-    ctx.copy_texture(resolved, output, flip_y=True)
-    encoder.stdin.write(output.read().wait())
+    encoder.stdin.write(resolved.read().wait())
     ctx.end_frame()
 
 encoder.stdin.close()

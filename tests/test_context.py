@@ -1130,25 +1130,6 @@ def test_copy_texture_to_framebuffer(ctx):
         ctx.copy_texture(src, b'abc')
 
 
-def test_copy_texture_scaled(ctx):
-    src = ctx.texture((2, 1), 'rgba8unorm', bytes([255, 0, 0, 255, 0, 0, 255, 255]))
-    dst = ctx.texture((4, 2), 'rgba8unorm')
-    ctx.copy_texture(src, dst, dst_size=(4, 2))
-    assert dst.read().wait() == bytes([255, 0, 0, 255]) * 2 + bytes([0, 0, 255, 255]) * 2 + bytes([255, 0, 0, 255]) * 2 + bytes([0, 0, 255, 255]) * 2
-    fbo = ctx.framebuffer([ctx.texture((4, 1), 'rgba8unorm')])
-    ctx.copy_texture(src, fbo, dst_size=(4, 1), filter='linear')
-    row = fbo.attachments[0][0].read().wait()
-    assert row[0] == 255 and 0 < row[4] < 255 and 0 < row[8] < 255 and row[14] == 255
-    with pytest.raises(ValueError):
-        ctx.copy_texture(src, dst, dst_size=(8, 2))
-    with pytest.raises(ValueError):
-        ctx.copy_texture(src, dst, filter='cubic')
-    with pytest.raises(ValueError, match='resolve'):
-        ctx.copy_texture(ctx.texture((2, 1), 'rgba8unorm', multisampled=True), dst, dst_size=(4, 2))
-    depth = ctx.texture((2, 1), 'depth24plus')
-    with pytest.raises(TypeError, match='nearest'):
-        ctx.copy_texture(depth, ctx.texture((2, 1), 'depth24plus'), filter='linear')
-
 
 def test_shaders_include(ctx):
     ctx.shaders['common/color.glsl'] = '''
@@ -1873,24 +1854,6 @@ def test_read_request_dropped(ctx):
     assert ctx.buffer(b'ok').read().wait() == b'ok'
 
 
-def test_flip_y(ctx):
-    src = ctx.texture((1, 2), 'rgba8unorm', bytes([1, 1, 1, 1, 2, 2, 2, 2]))
-    dst = ctx.texture((1, 2), 'rgba8unorm')
-    ctx.copy_texture(src, dst, flip_y=True)
-    assert dst.read().wait() == bytes([2, 2, 2, 2, 1, 1, 1, 1])
-    msaa = ctx.texture((1, 2), 'rgba8unorm', multisampled=True)
-    with pytest.raises(ValueError):
-        ctx.copy_texture(msaa, dst, flip_y=True)
-
-
-def test_bgra(ctx):
-    bgra = ctx.texture((1, 1), 'bgra8unorm', bytes([0, 0, 255, 255]))
-    assert bgra.read().wait() == bytes([0, 0, 255, 255])
-    rgba = ctx.texture((1, 1), 'rgba8unorm')
-    ctx.copy_texture(bgra, rgba)
-    assert rgba.read().wait() == bytes([255, 0, 0, 255])
-    ctx.copy_texture(ctx.texture((1, 1), 'rgba8unorm', bytes([0, 255, 128, 255])), bgra)
-    assert bgra.read().wait() == bytes([128, 255, 0, 255])
 
 
 def test_bound_objects(ctx):
@@ -2315,7 +2278,7 @@ def test_draw_indirect(ctx):
 
 def needs_storage_images(ctx):
     if ctx.info['limited']:
-        pytest.skip('storage images need OpenGL 4.2')
+        pytest.skip('storage images need OpenGL 4.3')
 
 
 IMAGE_SHADER = '''
@@ -2405,12 +2368,10 @@ def test_storage_images_errors(ctx):
         counters.storage_image(layer=2)
     with pytest.raises(ValueError, match='invalid level'):
         output.storage_image(level=1)
-    with pytest.raises(ValueError, match='multisampled, depth or bgra8unorm'):
+    with pytest.raises(ValueError, match='multisampled or depth'):
         ctx.resources(storage_images={0: ctx.texture((4, 4), 'rgba8unorm', multisampled=True)})
-    with pytest.raises(ValueError, match='multisampled, depth or bgra8unorm'):
+    with pytest.raises(ValueError, match='multisampled or depth'):
         ctx.resources(storage_images={0: ctx.texture((4, 4), 'depth24plus')})
-    with pytest.raises(ValueError, match='multisampled, depth or bgra8unorm'):
-        ctx.resources(storage_images={0: ctx.texture((4, 4), 'bgra8unorm')})
     with pytest.raises(TypeError, match='storage_image'):
         ctx.resources(storage_images={0: ctx.buffer(size=16)})
     with pytest.raises(ValueError, match='invalid storage image unit'):

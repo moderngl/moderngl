@@ -608,7 +608,6 @@ static const ImageFormat image_formats[] = {
     {"r8unorm", 0x8229, 0x1903, 0x1401, 0x1800, 1, 1, 1, 'f'},
     {"rg8unorm", 0x822B, 0x8227, 0x1401, 0x1800, 2, 2, 1, 'f'},
     {"rgba8unorm", 0x8058, 0x1908, 0x1401, 0x1800, 4, 4, 1, 'f'},
-    {"bgra8unorm", 0x8058, 0x80E1, 0x1401, 0x1800, 4, 4, 1, 'f'},
     {"r8snorm", 0x8F94, 0x1903, 0x1400, 0x1800, 1, 1, 1, 'f'},
     {"rg8snorm", 0x8F95, 0x8227, 0x1400, 0x1800, 2, 2, 1, 'f'},
     {"rgba8snorm", 0x8F97, 0x1908, 0x1400, 0x1800, 4, 4, 1, 'f'},
@@ -2256,8 +2255,8 @@ static int parse_storage_image(Context * ctx, PyObject * obj, StorageImageSlot *
     }
     res->texture = (Texture *)texture;
     res->layer = layer != Py_None ? (int32_t)PyLong_AsLong(layer) : -1;
-    if (res->texture->multisampled || !res->texture->fmt->color || res->texture->fmt->format == GL_BGRA) {
-        PyErr_Format(PyExc_ValueError, "storage images cannot be multisampled, depth or bgra8unorm");
+    if (res->texture->multisampled || !res->texture->fmt->color) {
+        PyErr_Format(PyExc_ValueError, "storage images cannot be multisampled or depth");
         return 0;
     }
     if (res->layer >= res->texture->layer_count || res->level < 0 || res->level >= res->texture->level_count) {
@@ -4966,22 +4965,18 @@ static PyObject * Context_meth_copy_buffer(Context * self, PyObject * args, PyOb
 }
 
 static PyObject * Context_meth_copy_texture(Context * self, PyObject * args, PyObject * kwargs) {
-    static char * keywords[] = {"src", "dst", "size", "src_offset", "dst_offset", "dst_size", "filter", "flip_y", NULL};
+    static char * keywords[] = {"src", "dst", "size", "src_offset", "dst_offset", NULL};
 
     Texture * src = NULL;
     PyObject * dst = NULL;
     PyObject * size_arg = Py_None;
     PyObject * src_offset_arg = Py_None;
     PyObject * dst_offset_arg = Py_None;
-    PyObject * dst_size_arg = Py_None;
-    const char * filter_arg = "nearest";
-    int flip_y = 0;
 
     int args_ok = PyArg_ParseTupleAndKeywords(
-        args, kwargs, "O!O|O$OOOsp", keywords,
+        args, kwargs, "O!O|O$OO", keywords,
         self->module_state->Texture_type, &src, &dst,
-        &size_arg, &src_offset_arg, &dst_offset_arg, &dst_size_arg,
-        &filter_arg, &flip_y
+        &size_arg, &src_offset_arg, &dst_offset_arg
     );
 
     if (!args_ok) {
@@ -5057,26 +5052,8 @@ static PyObject * Context_meth_copy_texture(Context * self, PyObject * args, PyO
         return NULL;
     }
 
-    if (!to_int_pair(&dst_region.width, &dst_region.height, dst_size_arg, src_region.width, src_region.height)) {
-        PyErr_Format(PyExc_TypeError, "the dst_size must be a tuple of 2 ints");
-        return NULL;
-    }
-
-    uint32_t filter = 0;
-    if (!get_named_value(filters, filter_arg, &filter) || filter > GL_LINEAR) {
-        PyErr_Format(PyExc_ValueError, "invalid filter \"%s\", must be \"nearest\" or \"linear\"", filter_arg);
-        return NULL;
-    }
-
-    if (filter == GL_LINEAR && !src->fmt->color) {
-        PyErr_Format(PyExc_TypeError, "depth and stencil copies must use the nearest filter");
-        return NULL;
-    }
-
-    if (dst_region.width <= 0 || dst_region.height <= 0) {
-        PyErr_Format(PyExc_ValueError, "invalid dst_size");
-        return NULL;
-    }
+    dst_region.width = src_region.width;
+    dst_region.height = src_region.height;
 
     int outside_x = dst_region.x < 0 || dst_region.x + dst_region.width > dst_width;
     int outside_y = dst_region.y < 0 || dst_region.y + dst_region.height > dst_height;
@@ -5085,9 +5062,7 @@ static PyObject * Context_meth_copy_texture(Context * self, PyObject * args, PyO
         return NULL;
     }
 
-    int scaled = dst_region.width != src_region.width || dst_region.height != src_region.height;
-
-    if (src->multisampled && (scaled || flip_y || src_region.x != dst_region.x || src_region.y != dst_region.y)) {
+    if (src->multisampled && (src_region.x != dst_region.x || src_region.y != dst_region.y)) {
         PyErr_Format(PyExc_ValueError, "multisampled copies must have matching offsets and sizes, resolve first");
         return NULL;
     }
@@ -5115,14 +5090,14 @@ static PyObject * Context_meth_copy_texture(Context * self, PyObject * args, PyO
     int32_t sx1 = src_region.x + src_region.width;
     int32_t sy1 = src_region.y + src_region.height;
     int32_t dx0 = dst_region.x;
-    int32_t dy0 = flip_y ? dst_region.y + dst_region.height : dst_region.y;
+    int32_t dy0 = dst_region.y;
     int32_t dx1 = dst_region.x + dst_region.width;
-    int32_t dy1 = flip_y ? dst_region.y : dst_region.y + dst_region.height;
+    int32_t dy1 = dst_region.y + dst_region.height;
 
     glBindFramebuffer(GL_READ_FRAMEBUFFER, read_framebuffer);
     glBindFramebuffer(GL_DRAW_FRAMEBUFFER, draw_framebuffer);
     suspend_scissor(self);
-    glBlitFramebuffer(sx0, sy0, sx1, sy1, dx0, dy0, dx1, dy1, mask, filter);
+    glBlitFramebuffer(sx0, sy0, sx1, sy1, dx0, dy0, dx1, dy1, mask, GL_NEAREST);
     resume_scissor(self);
     restore_framebuffer(self);
     Py_RETURN_NONE;

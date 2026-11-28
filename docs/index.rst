@@ -504,7 +504,7 @@ Storage images are textures read and written with ``imageLoad``, ``imageStore`` 
 
 - They are bound read and write with the format of the texture, the shader declares the same format, for example ``layout (rgba8) uniform image2D Output``.
 - A texture binds level 0 with all its layers, ``texture.storage_image(layer=None, level=0, face=None)`` picks a level, a layer or a face.
-- Multisampled, depth and ``bgra8unorm`` textures cannot be storage images.
+- Multisampled and depth textures cannot be storage images.
 - Every image uniform needs a unit in ``storage_images`` and a matching resource, writes need ``ctx.memory_barrier()`` like storage buffers.
 
 Copies
@@ -513,17 +513,64 @@ Copies
 .. code::
 
     ctx.copy_texture(msaa, resolved)
-    ctx.copy_texture(image, ctx.screen, dst_size=window_size, filter='linear')
     ctx.copy_buffer(src, dst)
     ctx.copy_buffer_to_texture(pixel_buffer, texture)
     ctx.copy_texture_to_buffer(texture, pixel_buffer)
 
-- Copying a multisampled texture resolves it. The offsets and sizes must match.
+- Copies are 1:1, to scale, flip or swizzle draw the texture with a :ref:`fullscreen pass <fullscreen-passes>`.
+- Copying a multisampled texture resolves it. The offsets must match.
 - Copies into a texture are bounds checked, copies into a framebuffer are clipped.
 - Index buffers can only be copied to index buffers.
-- ``flip_y=True`` mirrors the copy vertically, OpenGL is bottom-up, most images and video frames are top-down.
 
-``bgra8unorm`` stores the same data as ``rgba8unorm`` with red and blue swapped on upload and read, matching most window systems and video encoders.
+.. _fullscreen-passes:
+
+Fullscreen passes
+~~~~~~~~~~~~~~~~~
+
+A pipeline that draws one triangle over the whole target and samples a texture.
+It resizes, flips and swizzles in the fragment shader, where copies stay 1:1.
+
+.. code::
+
+    ctx.shaders['fullscreen.vert'] = '''
+        #version 330 core
+        vec2 vertices[3] = vec2[](vec2(-1.0, -1.0), vec2(3.0, -1.0), vec2(-1.0, 3.0));
+        out vec2 v_uv;
+        void main() {
+            gl_Position = vec4(vertices[gl_VertexID], 0.0, 1.0);
+            v_uv = vertices[gl_VertexID] * 0.5 + 0.5;
+        }
+    '''
+
+    ctx.shaders['draw.frag'] = '''
+        #version 330 core
+        uniform sampler2D Texture;
+        in vec2 v_uv;
+        layout (location = 0) out vec4 out_color;
+        void main() {
+            out_color = texture(Texture, v_uv);
+        }
+    '''
+
+    draw = ctx.pipeline(
+        'fullscreen.vert',
+        'draw.frag',
+        samplers={'Texture': 0},
+        vertex_array=ctx.empty_vertex_array,
+        vertices=3,
+        framebuffer=ctx.screen,
+        resources=ctx.resources(samplers={0: ctx.sampler(image)}),
+    )
+
+    ctx.start_frame()
+    ...
+    draw.run()       # takes the place of ctx.present(image)
+    ctx.end_frame()
+
+- **Resize:** the target size decides the output size, the sampler filters. With ``ctx.screen`` as the target it scales to the window.
+  Shrinking more than 2x skips texels with a single sample, average a few samples, see ``examples/downscale.py``.
+- **Letterbox:** scale ``v_uv`` and write black outside of ``0..1``, see ``examples/letterboxing.py``.
+- **Flip and swizzle:** ``texture(Texture, vec2(v_uv.x, 1.0 - v_uv.y)).bgra`` gives top-down BGRA rows, as most image libraries and video encoders expect, see ``examples/flip_bgra.py``.
 
 Reads
 ~~~~~
@@ -534,8 +581,9 @@ On WebGL2 the read goes through a staging buffer and rendering continues until t
 
 .. code::
 
-    ctx.copy_texture(image, bgra, flip_y=True)
-    encoder.stdin.write(bgra.read().wait())
+    encoder.stdin.write(image.read().wait())
+
+Rows are bottom-up, video encoders flip them with ``-vf vflip``.
 
 In the browser ``wait()`` cannot block, it raises until the request is ready.
 Check ``is_ready()`` once per frame instead.
@@ -778,11 +826,11 @@ Context
 
     Copy bytes between buffers. Index buffers only copy to index buffers.
 
-.. py:method:: Context.copy_texture(src, dst, size=None, *, src_offset=None, dst_offset=None, dst_size=None, filter='nearest', flip_y=False)
+.. py:method:: Context.copy_texture(src, dst, size=None, *, src_offset=None, dst_offset=None)
 
     Copy a region of a texture to a texture or framebuffer.
-    A different ``dst_size`` scales with ``filter``. ``flip_y=True`` mirrors vertically.
-    Multisampled sources are resolved, offsets and sizes must match, no flip.
+    The copy is 1:1, without scaling, flipping or swizzling, for those see :ref:`fullscreen passes <fullscreen-passes>`.
+    Multisampled sources are resolved, offsets must match.
     The format may differ, the kind may not: float, int and uint, color and depth.
 
 .. py:method:: Context.copy_buffer_to_texture(src, dst, size=None, *, src_offset=0, dst_offset=None, dst_layer=0, dst_level=0)
@@ -818,7 +866,7 @@ Context
     ``ctx.copy_texture(texture, ctx.screen)`` then ``ctx.end_frame()``.
     Copied 1:1 to the bottom left corner, without scaling. A larger texture is cut, a smaller one leaves the rest of the screen untouched.
     Multisampled textures are resolved on the way.
-    To scale or letterbox, call ``ctx.copy_texture()`` with ``dst_offset`` and ``dst_size`` and then ``ctx.end_frame()``.
+    To scale, letterbox or flip, draw the texture with a :ref:`fullscreen pass <fullscreen-passes>` into ``ctx.screen`` and then call ``ctx.end_frame()``.
 
 .. py:method:: Context.reset_state()
 
@@ -1277,7 +1325,6 @@ Format               Components Bytes Sampled as
 r8unorm              1          1     float
 rg8unorm             2          2     float
 rgba8unorm           4          4     float
-bgra8unorm           4          4     float
 r8snorm              1          1     float
 rg8snorm             2          2     float
 rgba8snorm           4          4     float
@@ -1402,7 +1449,6 @@ The glue source is ``moderngl._extern_gl``, it is linked once before creating th
 
 - ``#version 330 core`` is rewritten to ``#version 300 es`` with highp default precisions.
 - The primitive restart index is always the largest index, as in desktop moderngl.
-- ``bgra8unorm`` is not available.
 - The glue enables ``EXT_color_buffer_float`` and ``EXT_float_blend`` when available, float formats are renderable then.
 - snorm formats are not renderable.
 - Reading pixels is limited, ``rgba8unorm``, ``rgba32uint``, ``rgba32sint`` and ``rgba32float`` work.
