@@ -251,7 +251,7 @@ typedef struct VertexArray {
     PyObject * attributes;
     PyObject * index_buffer;
     uint32_t vertex_array;
-    uint32_t index_type;
+    int8_t indexed;
     int32_t vertices;
     uint32_t mode;
 } VertexArray;
@@ -2479,13 +2479,13 @@ static PyObject * draw_vertex_array(VertexArray * self, uint32_t mode, int32_t f
         return NULL;
     }
 
-    if (!self->index_type) {
+    if (!self->indexed) {
         glDrawArraysInstanced(mode, first, vertices, instances);
         Py_RETURN_NONE;
     }
 
     void * offset = (void *)(intptr_t)(first * 4);
-    glDrawElementsInstanced(mode, vertices, self->index_type, offset, instances);
+    glDrawElementsInstanced(mode, vertices, GL_UNSIGNED_INT, offset, instances);
     Py_RETURN_NONE;
 }
 
@@ -2603,15 +2603,15 @@ static PyObject * VertexArray_meth_draw_indirect(VertexArray * self, PyObject * 
         return NULL;
     }
 
-    int32_t stride = self->index_type ? 20 : 16;
+    int32_t stride = self->indexed ? 20 : 16;
     if (count < 0 || offset < 0 || offset % 4 || offset + count * stride > buffer->size) {
         PyErr_Format(PyExc_ValueError, "invalid count or offset, %d commands of %d bytes from offset %d do not fit in %d bytes", count, stride, offset, buffer->size);
         return NULL;
     }
 
     glBindBuffer(GL_DRAW_INDIRECT_BUFFER, buffer->buffer);
-    if (self->index_type) {
-        glMultiDrawElementsIndirect(mode, self->index_type, (void *)(intptr_t)offset, count, 0);
+    if (self->indexed) {
+        glMultiDrawElementsIndirect(mode, GL_UNSIGNED_INT, (void *)(intptr_t)offset, count, 0);
     } else {
         glMultiDrawArraysIndirect(mode, (void *)(intptr_t)offset, count, 0);
     }
@@ -3783,7 +3783,6 @@ static VertexArray * Context_meth_vertex_array(Context * self, PyObject * args, 
     restore_vertex_array(self);
     glBindBuffer(GL_ARRAY_BUFFER, 0);
 
-    uint32_t index_type = index_buffer != Py_None ? GL_UNSIGNED_INT : 0;
 
     VertexArray * res = PyObject_New(VertexArray, self->module_state->VertexArray_type);
     res->gc_prev = NULL;
@@ -3792,7 +3791,7 @@ static VertexArray * Context_meth_vertex_array(Context * self, PyObject * args, 
     res->attributes = attributes;
     res->index_buffer = Py_NewRef(index_buffer);
     res->vertex_array = vertex_array;
-    res->index_type = index_type;
+    res->indexed = index_buffer != Py_None;
     res->vertices = vertices;
     res->mode = mode;
     track_object(self, (GCHeader *)res);

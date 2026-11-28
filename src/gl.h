@@ -191,15 +191,15 @@ static THREAD_LOCAL void (GLAPI * glFlush)(void) = (void *)gl_trap;
 static THREAD_LOCAL void * (GLAPI * glFenceSync)(uint32_t condition, uint32_t flags) = (void *)gl_trap;
 static THREAD_LOCAL uint32_t (GLAPI * glClientWaitSync)(void * sync, uint32_t flags, uint64_t timeout) = (void *)gl_trap;
 static THREAD_LOCAL void (GLAPI * glDeleteSync)(void * sync) = (void *)gl_trap;
-static THREAD_LOCAL void (GLAPI * glDispatchCompute)(uint32_t x, uint32_t y, uint32_t z) = NULL;
-static THREAD_LOCAL void (GLAPI * glMemoryBarrier)(uint32_t barriers) = NULL;
-static THREAD_LOCAL void (GLAPI * glBindImageTexture)(uint32_t unit, uint32_t texture, int32_t level, uint8_t layered, int32_t layer, uint32_t access, uint32_t format) = NULL;
-static THREAD_LOCAL void (GLAPI * glShaderStorageBlockBinding)(uint32_t program, uint32_t index, uint32_t binding) = NULL;
-static THREAD_LOCAL void (GLAPI * glGetProgramInterfaceiv)(uint32_t program, uint32_t program_interface, uint32_t pname, int32_t * params) = NULL;
-static THREAD_LOCAL void (GLAPI * glGetProgramResourceName)(uint32_t program, uint32_t program_interface, uint32_t index, int32_t size, int32_t * length, char * name) = NULL;
-static THREAD_LOCAL uint32_t (GLAPI * glGetProgramResourceIndex)(uint32_t program, uint32_t program_interface, const char * name) = NULL;
-static THREAD_LOCAL void (GLAPI * glMultiDrawArraysIndirect)(uint32_t mode, const void * indirect, int32_t count, int32_t stride) = NULL;
-static THREAD_LOCAL void (GLAPI * glMultiDrawElementsIndirect)(uint32_t mode, uint32_t type, const void * indirect, int32_t count, int32_t stride) = NULL;
+static THREAD_LOCAL void (GLAPI * glDispatchCompute)(uint32_t x, uint32_t y, uint32_t z) = (void *)gl_trap;
+static THREAD_LOCAL void (GLAPI * glMemoryBarrier)(uint32_t barriers) = (void *)gl_trap;
+static THREAD_LOCAL void (GLAPI * glBindImageTexture)(uint32_t unit, uint32_t texture, int32_t level, uint8_t layered, int32_t layer, uint32_t access, uint32_t format) = (void *)gl_trap;
+static THREAD_LOCAL void (GLAPI * glShaderStorageBlockBinding)(uint32_t program, uint32_t index, uint32_t binding) = (void *)gl_trap;
+static THREAD_LOCAL void (GLAPI * glGetProgramInterfaceiv)(uint32_t program, uint32_t program_interface, uint32_t pname, int32_t * params) = (void *)gl_trap;
+static THREAD_LOCAL void (GLAPI * glGetProgramResourceName)(uint32_t program, uint32_t program_interface, uint32_t index, int32_t size, int32_t * length, char * name) = (void *)gl_trap;
+static THREAD_LOCAL uint32_t (GLAPI * glGetProgramResourceIndex)(uint32_t program, uint32_t program_interface, const char * name) = (void *)gl_trap;
+static THREAD_LOCAL void (GLAPI * glMultiDrawArraysIndirect)(uint32_t mode, const void * indirect, int32_t count, int32_t stride) = (void *)gl_trap;
+static THREAD_LOCAL void (GLAPI * glMultiDrawElementsIndirect)(uint32_t mode, uint32_t type, const void * indirect, int32_t count, int32_t stride) = (void *)gl_trap;
 static THREAD_LOCAL void (GLAPI * glFramebufferRenderbuffer)(uint32_t target, uint32_t attachment, uint32_t renderbuffer_target, uint32_t renderbuffer) = (void *)gl_trap;
 static THREAD_LOCAL void (GLAPI * glFramebufferTexture2D)(uint32_t target, uint32_t attachment, uint32_t texture_target, uint32_t texture, int32_t level) = (void *)gl_trap;
 static THREAD_LOCAL void (GLAPI * glFramebufferTextureLayer)(uint32_t target, uint32_t attachment, uint32_t texture, int32_t level, int32_t layer) = (void *)gl_trap;
@@ -757,9 +757,18 @@ static int load_gl(PyObject * loader) {
             continue;
         }
         PyObject * res = PyObject_CallFunction(load_function, "s", name);
-        optional[i] = res && PyLong_Check(res) ? PyLong_AsVoidPtr(res) : NULL;
-        Py_XDECREF(res);
-        PyErr_Clear();
+        if (!res) {
+            return 0;
+        }
+        if (!PyLong_Check(res)) {
+            PyErr_Format(PyExc_TypeError, "load_opengl_function must return an int");
+            return 0;
+        }
+        optional[i] = PyLong_AsVoidPtr(res);
+        if (PyErr_Occurred()) {
+            return 0;
+        }
+        Py_DECREF(res);
     }
 
     Py_XDECREF(load_function);
@@ -777,7 +786,7 @@ static int load_gl(PyObject * loader) {
     }
 
     for (int32_t i = 0; optional_functions[i].name; ++i) {
-        *optional_functions[i].ptr = optional[i];
+        *optional_functions[i].ptr = optional[i] ? optional[i] : (void *)gl_trap;
     }
 
     Py_XSETREF(gl_loader, loader == Py_None ? NULL : Py_NewRef(loader));
