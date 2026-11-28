@@ -17,7 +17,7 @@ A rewrite of ModernGL as a single C file with no dependencies, keeping the OpenG
 - New `Pipeline` and `Resources` objects next to direct rendering.
 - Textures, depth textures, array textures, cubemaps and renderbuffers are created by `ctx.texture()` with WebGPU style format names.
 - State is set through properties and `ctx.blend()` / `ctx.stencil()`, there are no enable flags or integer constants.
-- Objects are released with `ctx.release()`, the garbage collector never frees OpenGL objects.
+- Objects are released with `ctx.release(obj)`, `ctx.release('context')` releases everything and the context, the garbage collector never frees OpenGL objects.
 - Compute shaders, storage buffers, storage images, first_instance and indirect drawing in the core when OpenGL supports them, `ctx.info` tells which.
 - Queries, debug output, streaming and mesh shaders work through small extension modules on the same objects.
 - Geometry and tessellation shaders, transform feedback and 3D textures are not supported.

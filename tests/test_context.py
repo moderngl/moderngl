@@ -1509,6 +1509,8 @@ def test_release_external(ctx):
         ctx.release('everything')
     with pytest.raises(TypeError):
         ctx.release(None)
+    with pytest.raises(TypeError):
+        ctx.release()
 
 
 def test_reset_state(ctx):
@@ -2060,7 +2062,7 @@ def render():
 
 headless = moderngl.headless_context()
 first = render()
-first.release()
+first.release('context')
 second = render()
 assert second is not first
 headless.release()

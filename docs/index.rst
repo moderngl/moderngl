@@ -555,7 +555,7 @@ OpenGL objects are not freed by the Python garbage collector.
 
     ctx.release(texture)
     ctx.release('all')
-    ctx.release()  # everything and the context
+    ctx.release('context')  # everything and the context
 
 Every created object has to be released, also when the context is lost.
 ``ctx.gc()`` lists the objects not released yet, external objects and pipelines included.
@@ -590,7 +590,7 @@ Two interpreters on two threads can render independently, as if they were two pr
 A context must only be used from the thread that created it.
 OpenGL calls from a thread without a context stop the process with a fatal error and the Python traceback of that thread.
 Other threads can prepare data, for example decode images or generate meshes, and pass the bytes over a queue.
-moderngl objects can be dropped on any thread, OpenGL objects are only deleted by ``ctx.release()``.
+moderngl objects can be dropped on any thread, OpenGL objects are only deleted by ``ctx.release(obj)``.
 
 Modules
 ~~~~~~~
@@ -824,14 +824,15 @@ Context
     Restore the default state, unbind everything and bind ``ctx.screen``.
     Call after other code changed the OpenGL state.
 
-.. py:method:: Context.release(obj=None)
+.. py:method:: Context.release(obj)
 
     Delete the OpenGL object. ``'all'`` releases every tracked object and the shader cache.
     ``'shader_cache'`` deletes only the cached shaders, programs keep working.
     Releasing an object twice does nothing. Using a released object is an error, its ``glo`` is 0.
     A pipeline and its variants share one program, it is deleted when the last of them is released.
     Releasing the program directly deletes it for all of them.
-    Without an argument it releases everything and the context itself, the next ``moderngl.get_context()`` creates a new one.
+    ``'context'`` releases everything and the context itself, the next ``moderngl.get_context()`` creates a new one.
+    The argument is required, ``None`` is an error.
 
 .. py:method:: Context.source(name) -> str
 

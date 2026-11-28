@@ -5572,12 +5572,8 @@ static PyObject * release_context(Context * self) {
     Py_RETURN_NONE;
 }
 
-static PyObject * Context_meth_release(Context * self, PyObject * args) {
-    PyObject * arg = NULL;
-    if (!PyArg_ParseTuple(args, "|O", &arg)) {
-        return NULL;
-    }
-    if (!arg) {
+static PyObject * Context_meth_release(Context * self, PyObject * arg) {
+    if (PyUnicode_CheckExact(arg) && PyUnicode_EqualToUTF8(arg, "context")) {
         return release_context(self);
     }
     return release_object(self, arg);
@@ -6654,7 +6650,7 @@ static PyMethodDef Context_methods[] = {
     {"copy_buffer_to_texture", (PyCFunction)Context_meth_copy_buffer_to_texture, METH_VARARGS | METH_KEYWORDS, NULL},
     {"copy_texture_to_buffer", (PyCFunction)Context_meth_copy_texture_to_buffer, METH_VARARGS | METH_KEYWORDS, NULL},
     {"program", (PyCFunction)Context_meth_program, METH_VARARGS | METH_KEYWORDS, NULL},
-    {"release", (PyCFunction)Context_meth_release, METH_VARARGS, NULL},
+    {"release", (PyCFunction)Context_meth_release, METH_O, NULL},
     {"reset_state", (PyCFunction)Context_meth_reset_state, METH_NOARGS, NULL},
     {"sampler", (PyCFunction)Context_meth_sampler, METH_VARARGS | METH_KEYWORDS, NULL},
     {"resources", (PyCFunction)Context_meth_resources, METH_VARARGS | METH_KEYWORDS, NULL},
