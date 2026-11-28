@@ -12,6 +12,9 @@ It keeps the OpenGL model, removes the boilerplate, and checks what can be check
 - OpenGL 3.3 core, written with WebGL2 compatibility in mind, see :ref:`requirements <requirements>`
 - No dependencies, no OpenGL headers or libraries needed to build
 - The window comes from your own library of choice (pygame-ce, pyglet, glfw, ...)
+- Headless rendering with ``moderngl.headless_context()``, no extra package, no display server, see :ref:`headless`
+- Compute shaders, storage buffers, storage images and indirect drawing on OpenGL 4.3, see :ref:`requirements <requirements>`
+- Newer OpenGL features (mesh shaders, GPU draw counts, queries) through small extension modules
 - Porting from ModernGL 5? See :ref:`porting`.
 
 Examples

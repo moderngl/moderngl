@@ -25,7 +25,7 @@ pip install --pre moderngl
 - No dependencies, no OpenGL headers or libraries needed to build
 - The window comes from your own library of choice (pygame-ce, pyglet, glfw, ...)
 - Headless rendering with `moderngl.headless_context()`, no extra package, no display server, see [Headless](https://moderngl.readthedocs.io/en/latest/index.html#headless)
-- Compute shaders, storage buffers and indirect drawing on OpenGL 4.3, storage images on OpenGL 4.2
+- Compute shaders, storage buffers, storage images and indirect drawing on OpenGL 4.3
 - Newer OpenGL features (mesh shaders, GPU draw counts, queries) through small extension modules
 
 ## Sample usage
