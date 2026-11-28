@@ -1,0 +1,17 @@
+cff-version: 1.2.0
+message: If you use ModernGL in your research, please cite it as below.
+type: software
+title: ModernGL
+abstract: A thin Python layer over OpenGL 3.3 core, that also runs on WebGL2.
+authors:
+  - family-names: Dombi
+    given-names: Szabolcs
+repository-code: https://github.com/moderngl/moderngl
+url: https://github.com/moderngl/moderngl
+license: MIT
+keywords:
+  - OpenGL
+  - rendering
+  - graphics
+  - GPU
+  - Python

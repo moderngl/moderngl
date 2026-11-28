@@ -76,21 +76,3 @@ ModernGL calls the OpenGL API and provides a Pythonic API instead.
 It works with any window library that creates an OpenGL context, and without a window too.
 
 ModernGL does not implement the full OpenGL feature set. You can interact with the ModernGL objects from OpenGL.
-
-## Citation
-
-If you need to cite this repository in academic research:
-
-```txt
-@Online{Dombi2020,
-  author = {Szabolcs Dombi},
-  title = {ModernGL, high performance python bindings for OpenGL 3.3+},
-  date = {2020-05-01},
-  publisher = {GitHub},
-  journal = {GitHub repository},
-  howpublished = {\url{https://github.com/moderngl/moderngl}},
-  commit = {<insert hash if needed>}
-}
-```
-
-The commit hash can be found in the [Releases](https://github.com/moderngl/moderngl/releases).
