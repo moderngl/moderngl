@@ -11,7 +11,7 @@ It keeps the OpenGL model, removes the boilerplate, and checks what can be check
 - Python 3.11 or newer, the free-threaded build included
 - OpenGL 3.3 core, written with WebGL2 compatibility in mind, see :ref:`requirements <requirements>`
 - No dependencies, no OpenGL headers or libraries needed to build
-- The window comes from your own library of choice (pygame-ce, moderngl-window, pyglet, glfw, ...)
+- The window comes from your own library of choice (pygame-ce, pyglet, glfw, ...)
 - Porting from ModernGL 5? See :ref:`porting`.
 
 Examples

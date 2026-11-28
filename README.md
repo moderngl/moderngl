@@ -23,16 +23,10 @@ pip install --pre moderngl
 
 - Python 3.11 or newer, the free-threaded build included
 - No dependencies, no OpenGL headers or libraries needed to build
-- The window comes from your own library of choice (pygame-ce, moderngl-window, pyglet, glfw, ...)
+- The window comes from your own library of choice (pygame-ce, pyglet, glfw, ...)
 - Headless rendering with `moderngl.headless_context()`, no extra package, no display server, see [Headless](https://moderngl.readthedocs.io/en/latest/index.html#headless)
 - Compute shaders, storage buffers and indirect drawing on OpenGL 4.3, storage images on OpenGL 4.2
 - Newer OpenGL features (mesh shaders, GPU draw counts, queries) through small extension modules
-
-## moderngl-window
-
-[moderngl-window](https://github.com/moderngl/moderngl-window) creates windows and loads resources.
-
-- TODO: port it to ModernGL 6
 
 ## Sample usage
 
