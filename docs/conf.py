@@ -1,6 +1,6 @@
 project = 'ModernGL'
 author = 'Szabolcs Dombi'
-release = '6.0.1b1'
+release = '6.0.1b2'
 copyright = '2017-2026, Szabolcs Dombi'
 
 extensions = []

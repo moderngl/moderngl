@@ -69,6 +69,6 @@ jobs:
     steps:
       - uses: actions/upload-artifact/merge@v6
         with:
-          name: moderngl-6.0.1b1
+          name: moderngl-6.0.1b2
           pattern: package-*
           delete-merged: true
