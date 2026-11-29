@@ -46,6 +46,7 @@ enum {
     GL_FLOAT_VEC2 = 0x8B50,
     GL_FLOAT_VEC3 = 0x8B51,
     GL_FLOAT_VEC4 = 0x8B52,
+    GL_EXTENSIONS = 0x1F03,
     GL_FRAGMENT_SHADER = 0x8B30,
     GL_FRAMEBUFFER = 0x8D40,
     GL_FRAMEBUFFER_COMPLETE = 0x8CD5,
@@ -59,7 +60,6 @@ enum {
     GL_LESS = 0x0201,
     GL_LINEAR = 0x2601,
     GL_LINK_STATUS = 0x8B82,
-    GL_MAJOR_VERSION = 0x821B,
     GL_MAX_COMBINED_TEXTURE_IMAGE_UNITS = 0x8B4D,
     GL_MAX_IMAGE_UNITS = 0x8F38,
     GL_MAX_SHADER_STORAGE_BUFFER_BINDINGS = 0x90DD,
@@ -67,9 +67,9 @@ enum {
     GL_MAX_UNIFORM_BLOCK_SIZE = 0x8A30,
     GL_MAX_UNIFORM_BUFFER_BINDINGS = 0x8A2F,
     GL_MAX_VERTEX_ATTRIBS = 0x8869,
-    GL_MINOR_VERSION = 0x821C,
     GL_NEAREST = 0x2600,
     GL_NONE = 0,
+    GL_NUM_EXTENSIONS = 0x821D,
     GL_ONE = 1,
     GL_PIXEL_PACK_BUFFER = 0x88EB,
     GL_PIXEL_UNPACK_BUFFER = 0x88EC,
@@ -222,6 +222,7 @@ static THREAD_LOCAL void (GLAPI * glGetProgramiv)(uint32_t program, uint32_t pna
 static THREAD_LOCAL void (GLAPI * glGetShaderInfoLog)(uint32_t shader, int32_t buf_size, int32_t * length, char * log) = (void *)gl_trap;
 static THREAD_LOCAL void (GLAPI * glGetShaderiv)(uint32_t shader, uint32_t pname, int32_t * params) = (void *)gl_trap;
 static THREAD_LOCAL const uint8_t * (GLAPI * glGetString)(uint32_t name) = (void *)gl_trap;
+static THREAD_LOCAL const uint8_t * (GLAPI * glGetStringi)(uint32_t name, uint32_t index) = (void *)gl_trap;
 static THREAD_LOCAL uint32_t (GLAPI * glGetUniformBlockIndex)(uint32_t program, const char * name) = (void *)gl_trap;
 static THREAD_LOCAL int32_t (GLAPI * glGetUniformLocation)(uint32_t program, const char * name) = (void *)gl_trap;
 static THREAD_LOCAL void (GLAPI * glGetUniformfv)(uint32_t program, int32_t location, float * params) = (void *)gl_trap;
@@ -630,6 +631,7 @@ static int load_gl(PyObject * loader) {
         {"glGetShaderInfoLog", (void **)&glGetShaderInfoLog},
         {"glGetShaderiv", (void **)&glGetShaderiv},
         {"glGetString", (void **)&glGetString},
+        {"glGetStringi", (void **)&glGetStringi},
         {"glGetUniformBlockIndex", (void **)&glGetUniformBlockIndex},
         {"glGetUniformLocation", (void **)&glGetUniformLocation},
         {"glGetUniformfv", (void **)&glGetUniformfv},

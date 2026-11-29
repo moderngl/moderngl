@@ -19,7 +19,7 @@ A rewrite of ModernGL as a single C file with no dependencies, keeping the OpenG
 - State is set through properties and `ctx.blend()` / `ctx.stencil()`, there are no enable flags or integer constants.
 - Index buffers are always 4 byte unsigned ints, `0xFFFFFFFF` restarts the primitive.
 - Objects are released with `ctx.release(obj)`, `ctx.release('context')` releases everything and the context, the garbage collector never frees OpenGL objects.
-- Compute shaders, storage buffers, storage images and indirect drawing in the core with OpenGL 4.3, `ctx.info['limited']` is `True` when they are not available.
+- Compute shaders, storage buffers, storage images and indirect drawing in the core with OpenGL 4.3, `ctx.info['compute']`, `ctx.info['storage_buffers']` and `ctx.info['draw_indirect']` tell if they are available.
 - Queries, debug output, streaming and mesh shaders work through small extension modules on the same objects.
 - Geometry and tessellation shaders, transform feedback and 3D textures are not supported.
 - `create_context()` is deprecated, use `get_context()`.

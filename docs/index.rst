@@ -136,7 +136,7 @@ Without a window, ``moderngl.headless_context()`` makes a hidden OpenGL 3.3 core
     ...
     headless.release()
 
-``ctx.info`` holds the backend (``'gl'`` or ``'webgl'``), vendor, renderer, version, the limits in use, ``max_anisotropy`` and ``limited``, which is ``True`` when compute shaders, storage buffers, storage images and indirect drawing are not available.
+``ctx.info`` holds the backend (``'gl'`` or ``'webgl'``), vendor, renderer, version, the limits in use, ``max_anisotropy`` and the optional features: ``compute`` (compute shaders, storage images and memory barriers), ``storage_buffers`` and ``draw_indirect``.
 Include it when reporting bugs.
 
 .. _headless:
@@ -647,7 +647,8 @@ Modules
 
 The core needs OpenGL 3.3 core.
 Mesa, the Windows and Linux drivers of the last decade and WebGL2 have it, on macOS use Mesa or ANGLE.
-On top of that, compute shaders, storage buffers and storage images need OpenGL 4.3.
+On top of that, compute shaders, storage buffers, storage images and indirect drawing need OpenGL 4.3 or the matching ARB extensions.
+They are detected from the extension list, ``ctx.info`` tells which are available.
 Newer features are supported through extensions: mesh shaders, indirect draw counts from the GPU, queries, debug output and streaming.
 Extensions work directly on moderngl buffers and textures, a compute shader can write a vertex buffer that moderngl draws.
 

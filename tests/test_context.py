@@ -522,7 +522,9 @@ def test_info(ctx):
         'max_storage_buffers',
         'max_storage_images',
         'max_anisotropy',
-        'limited',
+        'compute',
+        'storage_buffers',
+        'draw_indirect',
     }
     assert isinstance(ctx.info['version'], str)
     assert 1 <= ctx.info['max_samplers'] <= 16
@@ -2039,7 +2041,9 @@ print('ok', flush=True)
 
 def test_info_backend(ctx):
     assert ctx.info['backend'] == 'gl'
-    assert isinstance(ctx.info['limited'], bool)
+    assert isinstance(ctx.info['compute'], bool)
+    assert isinstance(ctx.info['storage_buffers'], bool)
+    assert isinstance(ctx.info['draw_indirect'], bool)
     assert ctx.info['max_storage_buffers'] >= 0
     assert ctx.info['max_storage_images'] >= 0
 
@@ -2121,8 +2125,8 @@ COMPUTE_SHADER = '''
 
 
 def needs_compute(ctx):
-    if ctx.info['limited']:
-        pytest.skip('compute shaders need OpenGL 4.3')
+    if not ctx.info['compute'] or not ctx.info['storage_buffers']:
+        pytest.skip('compute shaders and storage buffers need OpenGL 4.3')
 
 
 def test_compute(ctx):
@@ -2238,7 +2242,7 @@ def test_storage_buffer_program_debug(ctx):
 
 
 def test_draw_indirect(ctx):
-    if ctx.info['limited']:
+    if not ctx.info['draw_indirect']:
         pytest.skip('draw_indirect needs OpenGL 4.3')
     ctx.shaders['draw_indirect.vert'] = '''
         #version 330 core
@@ -2277,7 +2281,7 @@ def test_draw_indirect(ctx):
 
 
 def needs_storage_images(ctx):
-    if ctx.info['limited']:
+    if not ctx.info['compute']:
         pytest.skip('storage images need OpenGL 4.3')
 
 
@@ -2774,7 +2778,7 @@ def test_explicit_none_arguments(ctx):
         ctx.resources(samplers=[])
     with pytest.raises(TypeError):
         ctx.program('fullscreen.vert', 'color.frag', uniforms=[])
-    if ctx.info['limited']:
+    if not ctx.info['compute']:
         return
     ctx.shaders['empty.comp'] = '''
         #version 430 core

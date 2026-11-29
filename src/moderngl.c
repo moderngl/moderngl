@@ -350,7 +350,9 @@ struct Context {
     int32_t max_storage_buffers;
     int32_t max_storage_images;
     float max_anisotropy;
-    int8_t has_modern_features;
+    int8_t has_compute;
+    int8_t has_storage_buffers;
+    int8_t has_draw_indirect;
     int32_t uniform_buffer_offset_alignment;
     int32_t storage_buffer_offset_alignment;
     int8_t depth_test;
@@ -2582,7 +2584,7 @@ static PyObject * VertexArray_meth_draw_indirect(VertexArray * self, PyObject * 
         return NULL;
     }
 
-    if (!self->ctx->has_modern_features) {
+    if (!self->ctx->has_draw_indirect) {
         PyErr_Format(PyExc_RuntimeError, "draw_indirect is not supported, it needs OpenGL 4.3");
         return NULL;
     }
@@ -3802,7 +3804,7 @@ static Program * create_program(
     PyObject * samplers, PyObject * uniform_buffers, PyObject * storage_buffers, PyObject * storage_images,
     PyObject * declared
 ) {
-    if (compute_shader && !self->has_modern_features) {
+    if (compute_shader && !self->has_compute) {
         PyErr_Format(PyExc_RuntimeError, "compute shaders are not supported, they need OpenGL 4.3");
         return NULL;
     }
@@ -3965,7 +3967,7 @@ static Program * create_program(
     }
 
     int32_t active_storage_blocks = 0;
-    if (self->has_modern_features) {
+    if (self->has_storage_buffers) {
         glGetProgramInterfaceiv(program, GL_SHADER_STORAGE_BLOCK, GL_ACTIVE_RESOURCES, &active_storage_blocks);
     }
 
@@ -4260,7 +4262,7 @@ static int check_resources(Context * self, Program * program, Resources * merged
     }
 
     pos = 0;
-    while (self->has_modern_features && PyDict_Next(program->storage_buffers, &pos, &key, &value)) {
+    while (self->has_storage_buffers && PyDict_Next(program->storage_buffers, &pos, &key, &value)) {
         const char * name = PyUnicode_Check(key) ? PyUnicode_AsUTF8(key) : NULL;
         int active = name && glGetProgramResourceIndex(program->program, GL_SHADER_STORAGE_BLOCK, name) != GL_INVALID_INDEX;
         if (active && !storage_bindings[PyLong_AsLong(value)]) {
@@ -4435,7 +4437,7 @@ static Pipeline * Context_meth_compute(Context * self, PyObject * args, PyObject
 }
 
 static PyObject * Context_meth_memory_barrier(Context * self, PyObject * args) {
-    if (!self->has_modern_features) {
+    if (!self->has_compute) {
         PyErr_Format(PyExc_RuntimeError, "memory barriers are not supported, they need OpenGL 4.3");
         return NULL;
     }
@@ -5888,7 +5890,7 @@ static void debug_program(Context * self, PyObject * res, uint32_t program_glo) 
         Py_ssize_t pos = 0;
         while (PyDict_Next(program->storage_buffers, &pos, &key, &value)) {
             const char * name = PyUnicode_Check(key) ? PyUnicode_AsUTF8(key) : NULL;
-            if (!name || !self->has_modern_features) {
+            if (!name || !self->has_storage_buffers) {
                 continue;
             }
             if (glGetProgramResourceIndex(program_glo, GL_SHADER_STORAGE_BLOCK, name) != GL_INVALID_INDEX) {
@@ -6078,37 +6080,76 @@ static Context * create_context(PyObject * self) {
         res->max_samplers = max_texture_units - 1 < MAX_SAMPLERS ? max_texture_units - 1 : MAX_SAMPLERS;
         res->max_uniform_buffers = get_limit(GL_MAX_UNIFORM_BUFFER_BINDINGS, 1, MAX_BUFFERS);
 #ifdef EXTERN_GL
-        res->has_modern_features = 0;
+        res->has_compute = 0;
+        res->has_storage_buffers = 0;
+        res->has_draw_indirect = 0;
         int8_t has_anisotropy = 1;
 #else
-        int32_t major = 0;
-        int32_t minor = 0;
-        glGetIntegerv(GL_MAJOR_VERSION, &major);
-        glGetIntegerv(GL_MINOR_VERSION, &minor);
-        int32_t version = major * 100 + minor * 10;
-        res->has_modern_features = version >= 430;
-        int8_t has_anisotropy = res->has_modern_features;
+        int8_t has_compute_shader = 0;
+        int8_t has_shader_image_load_store = 0;
+        int8_t has_shader_storage_buffer_object = 0;
+        int8_t has_program_interface_query = 0;
+        int8_t has_multi_draw_indirect = 0;
+        int8_t has_anisotropy = 0;
+        int32_t extension_count = 0;
+        glGetIntegerv(GL_NUM_EXTENSIONS, &extension_count);
+        for (int32_t i = 0; i < extension_count; ++i) {
+            const char * name = (const char *)glGetStringi(GL_EXTENSIONS, i);
+            if (!strcmp(name, "GL_ARB_compute_shader")) {
+                has_compute_shader = 1;
+            }
+            if (!strcmp(name, "GL_ARB_shader_image_load_store")) {
+                has_shader_image_load_store = 1;
+            }
+            if (!strcmp(name, "GL_ARB_shader_storage_buffer_object")) {
+                has_shader_storage_buffer_object = 1;
+            }
+            if (!strcmp(name, "GL_ARB_program_interface_query")) {
+                has_program_interface_query = 1;
+            }
+            if (!strcmp(name, "GL_ARB_multi_draw_indirect")) {
+                has_multi_draw_indirect = 1;
+            }
+            if (!strcmp(name, "GL_ARB_texture_filter_anisotropic")) {
+                has_anisotropy = 1;
+            }
+            if (!strcmp(name, "GL_EXT_texture_filter_anisotropic")) {
+                has_anisotropy = 1;
+            }
+        }
+        res->has_compute = has_compute_shader && has_shader_image_load_store
+            && (void *)glDispatchCompute != (void *)gl_trap
+            && (void *)glBindImageTexture != (void *)gl_trap
+            && (void *)glMemoryBarrier != (void *)gl_trap;
+        res->has_storage_buffers = has_shader_storage_buffer_object && has_program_interface_query
+            && (void *)glShaderStorageBlockBinding != (void *)gl_trap
+            && (void *)glGetProgramInterfaceiv != (void *)gl_trap
+            && (void *)glGetProgramResourceName != (void *)gl_trap
+            && (void *)glGetProgramResourceIndex != (void *)gl_trap;
+        res->has_draw_indirect = has_multi_draw_indirect
+            && (void *)glMultiDrawArraysIndirect != (void *)gl_trap
+            && (void *)glMultiDrawElementsIndirect != (void *)gl_trap;
 #endif
         res->max_anisotropy = 1.0f;
         if (has_anisotropy) {
             glGetFloatv(GL_MAX_TEXTURE_MAX_ANISOTROPY, &res->max_anisotropy);
         }
         res->max_storage_buffers = 0;
-        if (res->has_modern_features) {
+        if (res->has_storage_buffers) {
             res->max_storage_buffers = get_limit(GL_MAX_SHADER_STORAGE_BUFFER_BINDINGS, 0, MAX_BUFFERS);
         }
         res->max_storage_images = 0;
-        if (res->has_modern_features) {
+        if (res->has_compute) {
             res->max_storage_images = get_limit(GL_MAX_IMAGE_UNITS, 0, MAX_BUFFERS);
         }
         res->uniform_buffer_offset_alignment = 1;
         glGetIntegerv(GL_UNIFORM_BUFFER_OFFSET_ALIGNMENT, &res->uniform_buffer_offset_alignment);
         res->storage_buffer_offset_alignment = 1;
-        if (res->has_modern_features) {
+        if (res->has_storage_buffers) {
             glGetIntegerv(GL_SHADER_STORAGE_BUFFER_OFFSET_ALIGNMENT, &res->storage_buffer_offset_alignment);
         }
         res->info = Py_BuildValue(
-            "{szszszszszsisisisisisisisfsO}",
+            "{szszszszszsisisisisisisisfsOsOsO}",
             "backend", gl_backend,
             "vendor", (const char *)glGetString(GL_VENDOR),
             "renderer", (const char *)glGetString(GL_RENDERER),
@@ -6122,7 +6163,9 @@ static Context * create_context(PyObject * self) {
             "max_storage_buffers", res->max_storage_buffers,
             "max_storage_images", res->max_storage_images,
             "max_anisotropy", res->max_anisotropy,
-            "limited", res->has_modern_features ? Py_False : Py_True
+            "compute", res->has_compute ? Py_True : Py_False,
+            "storage_buffers", res->has_storage_buffers ? Py_True : Py_False,
+            "draw_indirect", res->has_draw_indirect ? Py_True : Py_False
         );
         res->depth_test = 0;
         res->depth_write = 1;
