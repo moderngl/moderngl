@@ -117,8 +117,17 @@ Context
 
 The context wraps the OpenGL context that is current on the calling thread.
 Create the window first, then the context.
+Ask the window library for an OpenGL 3.3 core profile, forward compatible.
+Without it macOS creates a legacy OpenGL 2.1 context and other drivers may create a compatibility profile.
 
 .. code::
+
+    pygame.display.init()
+    pygame.display.gl_set_attribute(pygame.GL_CONTEXT_MAJOR_VERSION, 3)
+    pygame.display.gl_set_attribute(pygame.GL_CONTEXT_MINOR_VERSION, 3)
+    pygame.display.gl_set_attribute(pygame.GL_CONTEXT_PROFILE_MASK, pygame.GL_CONTEXT_PROFILE_CORE)
+    pygame.display.gl_set_attribute(pygame.GL_CONTEXT_FORWARD_COMPATIBLE_FLAG, 1)
+    pygame.display.set_mode((1280, 720), flags=pygame.OPENGL | pygame.DOUBLEBUF)
 
     ctx = moderngl.get_context()  # returns the existing one or creates it
 
@@ -646,7 +655,7 @@ Modules
 .. _requirements:
 
 The core needs OpenGL 3.3 core.
-Mesa, the Windows and Linux drivers of the last decade and WebGL2 have it, on macOS use Mesa or ANGLE.
+Mesa, the Windows and Linux drivers of the last decade, macOS and WebGL2 have it.
 On top of that, compute shaders, storage buffers, storage images and indirect drawing need OpenGL 4.3 or the matching ARB extensions.
 They are detected from the extension list, ``ctx.info`` tells which are available.
 Newer features are supported through extensions: mesh shaders, indirect draw counts from the GPU, queries, debug output and streaming.
