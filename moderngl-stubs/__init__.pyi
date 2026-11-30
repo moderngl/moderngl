@@ -48,6 +48,17 @@ ImageFormat = Literal[
     'depth24plus',
     'depth24plus-stencil8',
     'depth32float',
+    'bc1-rgba-unorm',
+    'bc3-rgba-unorm',
+    'bc4-r-unorm',
+    'bc5-rg-unorm',
+    'bc7-rgba-unorm',
+    'etc2-rgb8unorm',
+    'etc2-rgba8unorm',
+    'eac-r11unorm',
+    'eac-rg11unorm',
+    'astc-4x4-unorm',
+    'astc-6x6-unorm',
 ]
 
 
@@ -447,3 +458,9 @@ def camera(
     size: float = 1.0,
     clip: bool = False,
 ) -> bytes: ...
+
+
+def compress(data: Data, size: tuple[int, int], format: ImageFormat) -> bytes: ...
+
+
+def downscale(data: Data, size: tuple[int, int]) -> bytes: ...

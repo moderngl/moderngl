@@ -59,7 +59,7 @@ Vertex arrays
 - vao.transform, render_indirect and the scope argument do not exist. Indirect drawing is an extension.
 
 Textures and samplers
-- ctx.texture(size, components, data, dtype='f1') becomes ctx.texture(size, 'rgba8unorm', data). Formats: 1, 2 or 4 components named r, rg, rgba, with 8unorm, 8snorm, 8uint, 8sint, 16uint, 16sint, 16float, 32uint, 32sint, 32float. dtype 'f1' maps to 8unorm, 'f2' to 16float, 'f4' to 32float, 'u1' to 8uint, 'i4' to 32sint and so on. Also rgb10a2unorm.
+- ctx.texture(size, components, data, dtype='f1') becomes ctx.texture(size, 'rgba8unorm', data). Formats: 1, 2 or 4 components named r, rg, rgba, with 8unorm, 8snorm, 8uint, 8sint, 16uint, 16sint, 16float, 32uint, 32sint, 32float. dtype 'f1' maps to 8unorm, 'f2' to 16float, 'f4' to 32float, 'u1' to 8uint, 'i4' to 32sint and so on. Also rgb10a2unorm. Compressed formats: bc1-rgba-unorm, bc3-rgba-unorm, bc4-r-unorm, bc5-rg-unorm, bc7-rgba-unorm, etc2-rgb8unorm, etc2-rgba8unorm, eac-r11unorm, eac-rg11unorm, astc-4x4-unorm, astc-6x6-unorm, see ctx.info['compression'], a dict of bc, rgtc, bptc, etc2 and astc flags. Compressed textures are only sampled, write every level, texture.mipmaps() does not work.
 - 3 component textures do not exist, pad RGB data to RGBA, for example with Pillow image.convert('RGBA').
 - ctx.depth_texture(size) becomes ctx.texture(size, 'depth24plus'), also 'depth16unorm', 'depth32float' and 'depth24plus-stencil8'.
 - ctx.renderbuffer(size) becomes ctx.texture(size, format), a texture that is never sampled costs the same. ctx.renderbuffer(size, samples=4) and samples=4 become multisampled=True, which always means 4 samples and is a renderbuffer internally. Other sample counts are not supported.
@@ -107,6 +107,7 @@ Cleanup
 
 Helpers
 - moderngl.camera(eye, target, up=(0, 0, 1), fov=60.0, aspect=1.0, near=0.1, far=1000.0) returns a column major mat4 view projection as 64 bytes for a uniform buffer. The default up axis is z. fov=0.0 gives an orthographic projection.
+- moderngl.compress(data, size, format) compresses rgba8 pixels to bc1, bc3, bc4, bc5, etc2 or eac blocks. moderngl.downscale(data, size) halves rgba8 pixels with a box filter for mipmap levels.
 
 Compute
 - ctx.compute_shader(source) becomes ctx.compute('name.comp', storage_buffers={'Name': 0}, uniforms={...}, resources=ctx.resources(storage_buffers={0: buffer}), group_count=(x, y, z)). compute['time'] = 1.0 stores a uniform, compute.run() dispatches. Call ctx.memory_barrier() between writing storage buffers in a shader and using the data. Needs OpenGL 4.3.

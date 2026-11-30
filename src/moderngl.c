@@ -57,6 +57,8 @@ typedef struct ImageFormat {
     int32_t pixel_size;
     int32_t color;
     char clear_type;
+    int32_t block;
+    int32_t block_bytes;
 } ImageFormat;
 
 typedef struct VertexFormat {
@@ -353,6 +355,11 @@ struct Context {
     int8_t has_compute;
     int8_t has_storage_buffers;
     int8_t has_draw_indirect;
+    int8_t has_compression_bc;
+    int8_t has_compression_rgtc;
+    int8_t has_compression_bptc;
+    int8_t has_compression_etc2;
+    int8_t has_compression_astc;
     int32_t uniform_buffer_offset_alignment;
     int32_t storage_buffer_offset_alignment;
     int8_t depth_test;
@@ -607,41 +614,52 @@ static const ShortVertexFormat short_vertex_formats[] = {
 };
 
 static const ImageFormat image_formats[] = {
-    {"r8unorm", 0x8229, 0x1903, 0x1401, 0x1800, 1, 1, 1, 'f'},
-    {"rg8unorm", 0x822B, 0x8227, 0x1401, 0x1800, 2, 2, 1, 'f'},
-    {"rgba8unorm", 0x8058, 0x1908, 0x1401, 0x1800, 4, 4, 1, 'f'},
-    {"r8snorm", 0x8F94, 0x1903, 0x1400, 0x1800, 1, 1, 1, 'f'},
-    {"rg8snorm", 0x8F95, 0x8227, 0x1400, 0x1800, 2, 2, 1, 'f'},
-    {"rgba8snorm", 0x8F97, 0x1908, 0x1400, 0x1800, 4, 4, 1, 'f'},
-    {"r8uint", 0x8232, 0x8D94, 0x1401, 0x1800, 1, 1, 1, 'u'},
-    {"rg8uint", 0x8238, 0x8228, 0x1401, 0x1800, 2, 2, 1, 'u'},
-    {"rgba8uint", 0x8D7C, 0x8D99, 0x1401, 0x1800, 4, 4, 1, 'u'},
-    {"r16uint", 0x8234, 0x8D94, 0x1403, 0x1800, 1, 2, 1, 'u'},
-    {"rg16uint", 0x823A, 0x8228, 0x1403, 0x1800, 2, 4, 1, 'u'},
-    {"rgba16uint", 0x8D76, 0x8D99, 0x1403, 0x1800, 4, 8, 1, 'u'},
-    {"r32uint", 0x8236, 0x8D94, 0x1405, 0x1800, 1, 4, 1, 'u'},
-    {"rg32uint", 0x823C, 0x8228, 0x1405, 0x1800, 2, 8, 1, 'u'},
-    {"rgba32uint", 0x8D70, 0x8D99, 0x1405, 0x1800, 4, 16, 1, 'u'},
-    {"r8sint", 0x8231, 0x8D94, 0x1400, 0x1800, 1, 1, 1, 'i'},
-    {"rg8sint", 0x8237, 0x8228, 0x1400, 0x1800, 2, 2, 1, 'i'},
-    {"rgba8sint", 0x8D8E, 0x8D99, 0x1400, 0x1800, 4, 4, 1, 'i'},
-    {"r16sint", 0x8233, 0x8D94, 0x1402, 0x1800, 1, 2, 1, 'i'},
-    {"rg16sint", 0x8239, 0x8228, 0x1402, 0x1800, 2, 4, 1, 'i'},
-    {"rgba16sint", 0x8D88, 0x8D99, 0x1402, 0x1800, 4, 8, 1, 'i'},
-    {"r32sint", 0x8235, 0x8D94, 0x1404, 0x1800, 1, 4, 1, 'i'},
-    {"rg32sint", 0x823B, 0x8228, 0x1404, 0x1800, 2, 8, 1, 'i'},
-    {"rgba32sint", 0x8D82, 0x8D99, 0x1404, 0x1800, 4, 16, 1, 'i'},
-    {"r16float", 0x822D, 0x1903, 0x140B, 0x1800, 1, 2, 1, 'f'},
-    {"rg16float", 0x822F, 0x8227, 0x140B, 0x1800, 2, 4, 1, 'f'},
-    {"rgba16float", 0x881A, 0x1908, 0x140B, 0x1800, 4, 8, 1, 'f'},
-    {"r32float", 0x822E, 0x1903, 0x1406, 0x1800, 1, 4, 1, 'f'},
-    {"rg32float", 0x8230, 0x8227, 0x1406, 0x1800, 2, 8, 1, 'f'},
-    {"rgba32float", 0x8814, 0x1908, 0x1406, 0x1800, 4, 16, 1, 'f'},
-    {"rgb10a2unorm", 0x8059, 0x1908, 0x8368, 0x1800, 4, 4, 1, 'f'},
-    {"depth16unorm", 0x81A5, 0x1902, 0x1403, 0x1801, 1, 2, 0, 'f'},
-    {"depth24plus", 0x81A6, 0x1902, 0x1405, 0x1801, 1, 4, 0, 'f'},
-    {"depth24plus-stencil8", 0x88F0, 0x84F9, 0x84FA, 0x84F9, 2, 4, 0, 'x'},
-    {"depth32float", 0x8CAC, 0x1902, 0x1406, 0x1801, 1, 4, 0, 'f'},
+    {"r8unorm", 0x8229, 0x1903, 0x1401, 0x1800, 1, 1, 1, 'f', 0, 0},
+    {"rg8unorm", 0x822B, 0x8227, 0x1401, 0x1800, 2, 2, 1, 'f', 0, 0},
+    {"rgba8unorm", 0x8058, 0x1908, 0x1401, 0x1800, 4, 4, 1, 'f', 0, 0},
+    {"r8snorm", 0x8F94, 0x1903, 0x1400, 0x1800, 1, 1, 1, 'f', 0, 0},
+    {"rg8snorm", 0x8F95, 0x8227, 0x1400, 0x1800, 2, 2, 1, 'f', 0, 0},
+    {"rgba8snorm", 0x8F97, 0x1908, 0x1400, 0x1800, 4, 4, 1, 'f', 0, 0},
+    {"r8uint", 0x8232, 0x8D94, 0x1401, 0x1800, 1, 1, 1, 'u', 0, 0},
+    {"rg8uint", 0x8238, 0x8228, 0x1401, 0x1800, 2, 2, 1, 'u', 0, 0},
+    {"rgba8uint", 0x8D7C, 0x8D99, 0x1401, 0x1800, 4, 4, 1, 'u', 0, 0},
+    {"r16uint", 0x8234, 0x8D94, 0x1403, 0x1800, 1, 2, 1, 'u', 0, 0},
+    {"rg16uint", 0x823A, 0x8228, 0x1403, 0x1800, 2, 4, 1, 'u', 0, 0},
+    {"rgba16uint", 0x8D76, 0x8D99, 0x1403, 0x1800, 4, 8, 1, 'u', 0, 0},
+    {"r32uint", 0x8236, 0x8D94, 0x1405, 0x1800, 1, 4, 1, 'u', 0, 0},
+    {"rg32uint", 0x823C, 0x8228, 0x1405, 0x1800, 2, 8, 1, 'u', 0, 0},
+    {"rgba32uint", 0x8D70, 0x8D99, 0x1405, 0x1800, 4, 16, 1, 'u', 0, 0},
+    {"r8sint", 0x8231, 0x8D94, 0x1400, 0x1800, 1, 1, 1, 'i', 0, 0},
+    {"rg8sint", 0x8237, 0x8228, 0x1400, 0x1800, 2, 2, 1, 'i', 0, 0},
+    {"rgba8sint", 0x8D8E, 0x8D99, 0x1400, 0x1800, 4, 4, 1, 'i', 0, 0},
+    {"r16sint", 0x8233, 0x8D94, 0x1402, 0x1800, 1, 2, 1, 'i', 0, 0},
+    {"rg16sint", 0x8239, 0x8228, 0x1402, 0x1800, 2, 4, 1, 'i', 0, 0},
+    {"rgba16sint", 0x8D88, 0x8D99, 0x1402, 0x1800, 4, 8, 1, 'i', 0, 0},
+    {"r32sint", 0x8235, 0x8D94, 0x1404, 0x1800, 1, 4, 1, 'i', 0, 0},
+    {"rg32sint", 0x823B, 0x8228, 0x1404, 0x1800, 2, 8, 1, 'i', 0, 0},
+    {"rgba32sint", 0x8D82, 0x8D99, 0x1404, 0x1800, 4, 16, 1, 'i', 0, 0},
+    {"r16float", 0x822D, 0x1903, 0x140B, 0x1800, 1, 2, 1, 'f', 0, 0},
+    {"rg16float", 0x822F, 0x8227, 0x140B, 0x1800, 2, 4, 1, 'f', 0, 0},
+    {"rgba16float", 0x881A, 0x1908, 0x140B, 0x1800, 4, 8, 1, 'f', 0, 0},
+    {"r32float", 0x822E, 0x1903, 0x1406, 0x1800, 1, 4, 1, 'f', 0, 0},
+    {"rg32float", 0x8230, 0x8227, 0x1406, 0x1800, 2, 8, 1, 'f', 0, 0},
+    {"rgba32float", 0x8814, 0x1908, 0x1406, 0x1800, 4, 16, 1, 'f', 0, 0},
+    {"rgb10a2unorm", 0x8059, 0x1908, 0x8368, 0x1800, 4, 4, 1, 'f', 0, 0},
+    {"depth16unorm", 0x81A5, 0x1902, 0x1403, 0x1801, 1, 2, 0, 'f', 0, 0},
+    {"depth24plus", 0x81A6, 0x1902, 0x1405, 0x1801, 1, 4, 0, 'f', 0, 0},
+    {"depth24plus-stencil8", 0x88F0, 0x84F9, 0x84FA, 0x84F9, 2, 4, 0, 'x', 0, 0},
+    {"depth32float", 0x8CAC, 0x1902, 0x1406, 0x1801, 1, 4, 0, 'f', 0, 0},
+    {"bc1-rgba-unorm", 0x83F1, 0, 0, 0x1800, 4, 0, 1, 'f', 4, 8},
+    {"bc3-rgba-unorm", 0x83F3, 0, 0, 0x1800, 4, 0, 1, 'f', 4, 16},
+    {"bc4-r-unorm", 0x8DBB, 0, 0, 0x1800, 1, 0, 1, 'f', 4, 8},
+    {"bc5-rg-unorm", 0x8DBD, 0, 0, 0x1800, 2, 0, 1, 'f', 4, 16},
+    {"bc7-rgba-unorm", 0x8E8C, 0, 0, 0x1800, 4, 0, 1, 'f', 4, 16},
+    {"etc2-rgb8unorm", 0x9274, 0, 0, 0x1800, 3, 0, 1, 'f', 4, 8},
+    {"etc2-rgba8unorm", 0x9278, 0, 0, 0x1800, 4, 0, 1, 'f', 4, 16},
+    {"eac-r11unorm", 0x9270, 0, 0, 0x1800, 1, 0, 1, 'f', 4, 8},
+    {"eac-rg11unorm", 0x9272, 0, 0, 0x1800, 2, 0, 1, 'f', 4, 16},
+    {"astc-4x4-unorm", 0x93B0, 0, 0, 0x1800, 4, 0, 1, 'f', 4, 16},
+    {"astc-6x6-unorm", 0x93B4, 0, 0, 0x1800, 4, 0, 1, 'f', 6, 16},
     {NULL},
 };
 
@@ -709,6 +727,21 @@ static const ImageFormat * get_image_format(const char * name) {
         }
     }
     return NULL;
+}
+
+static int32_t compressed_bytes(const ImageFormat * fmt, int32_t width, int32_t height) {
+    return ((width + fmt->block - 1) / fmt->block) * ((height + fmt->block - 1) / fmt->block) * fmt->block_bytes;
+}
+
+static int compressed_supported(Context * ctx, const ImageFormat * fmt) {
+    switch (fmt->internal_format) {
+        case 0x83F1: case 0x83F3: return ctx->has_compression_bc;
+        case 0x8DBB: case 0x8DBD: return ctx->has_compression_rgtc;
+        case 0x8E8C: return ctx->has_compression_bptc;
+        case 0x9274: case 0x9278: case 0x9270: case 0x9272: return ctx->has_compression_etc2;
+        case 0x93B0: case 0x93B4: return ctx->has_compression_astc;
+    }
+    return 1;
 }
 
 static const VertexFormat * get_vertex_format(const char * name) {
@@ -1129,6 +1162,11 @@ static void attach_texture(uint32_t attachment, Texture * texture, int32_t layer
 }
 
 static uint32_t face_framebuffer(Texture * texture, int32_t layer, int32_t level) {
+    if (texture->fmt->block) {
+        PyErr_Format(PyExc_TypeError, "compressed textures have no framebuffer");
+        return 0;
+    }
+
     uint32_t framebuffer = 0;
     glGenFramebuffers(1, &framebuffer);
     glBindFramebuffer(GL_FRAMEBUFFER, framebuffer);
@@ -2161,8 +2199,13 @@ static PyObject * Texture_meth_write(Texture * self, PyObject * args, PyObject *
         return NULL;
     }
 
+    if (self->fmt->block && (x || y || width != least_one(self->width >> level) || height != least_one(self->height >> level))) {
+        PyErr_Format(PyExc_ValueError, "compressed textures can only be written a full level at a time");
+        return NULL;
+    }
+
     int32_t padded_row = (width * self->fmt->pixel_size + 3) & ~3;
-    int32_t stride = padded_row * height;
+    int32_t stride = self->fmt->block ? compressed_bytes(self->fmt, width, height) : padded_row * height;
     int32_t expected_size = stride;
 
     if (layer_arg == Py_None) {
@@ -2195,7 +2238,27 @@ static PyObject * Texture_meth_write(Texture * self, PyObject * args, PyObject *
     glActiveTexture(self->ctx->default_texture_unit);
     glBindTexture(self->target, self->texture);
 
-    if (self->cubemap) {
+    if (fmt->block) {
+        if (self->cubemap) {
+            if (layer_arg != Py_None) {
+                uint32_t face = GL_TEXTURE_CUBE_MAP_POSITIVE_X + layer;
+                glCompressedTexSubImage2D(face, level, 0, 0, width, height, fmt->internal_format, stride, ptr);
+            } else {
+                for (int32_t i = 0; i < 6; ++i) {
+                    uint32_t face = GL_TEXTURE_CUBE_MAP_POSITIVE_X + i;
+                    glCompressedTexSubImage2D(face, level, 0, 0, width, height, fmt->internal_format, stride, ptr + stride * i);
+                }
+            }
+        } else if (self->array) {
+            if (layer_arg != Py_None) {
+                glCompressedTexSubImage3D(self->target, level, 0, 0, layer, width, height, 1, fmt->internal_format, stride, ptr);
+            } else {
+                glCompressedTexSubImage3D(self->target, level, 0, 0, 0, width, height, self->array, fmt->internal_format, data_size, ptr);
+            }
+        } else {
+            glCompressedTexSubImage2D(self->target, level, 0, 0, width, height, fmt->internal_format, stride, ptr);
+        }
+    } else if (self->cubemap) {
         if (layer_arg != Py_None) {
             uint32_t face = GL_TEXTURE_CUBE_MAP_POSITIVE_X + layer;
             glTexSubImage2D(face, level, x, y, width, height, fmt->format, fmt->type, ptr);
@@ -2259,6 +2322,10 @@ static int parse_storage_image(Context * ctx, PyObject * obj, StorageImageSlot *
     res->layer = layer != Py_None ? (int32_t)PyLong_AsLong(layer) : -1;
     if (res->texture->multisampled || !res->texture->fmt->color) {
         PyErr_Format(PyExc_ValueError, "storage images cannot be multisampled or depth");
+        return 0;
+    }
+    if (res->texture->fmt->block) {
+        PyErr_Format(PyExc_ValueError, "storage images cannot be compressed");
         return 0;
     }
     if (res->layer >= res->texture->layer_count || res->level < 0 || res->level >= res->texture->level_count) {
@@ -2367,6 +2434,11 @@ static PyObject * Texture_meth_attachment(Texture * self, PyObject * args, PyObj
 static PyObject * Texture_meth_mipmaps(Texture * self, PyObject * args) {
     if (self->multisampled) {
         PyErr_Format(PyExc_TypeError, "cannot build mipmaps for multisampled textures");
+        return NULL;
+    }
+
+    if (self->fmt->block) {
+        PyErr_Format(PyExc_TypeError, "cannot build mipmaps for compressed textures, write each level");
         return NULL;
     }
 
@@ -3219,8 +3291,23 @@ static Texture * Context_meth_texture(Context * self, PyObject * args, PyObject 
         return NULL;
     }
 
+    if (!compressed_supported(self, fmt)) {
+        PyErr_Format(PyExc_ValueError, "unsupported texture format \"%s\"", format);
+        return NULL;
+    }
+
     if (width <= 0 || height <= 0) {
         PyErr_Format(PyExc_ValueError, "invalid size");
+        return NULL;
+    }
+
+    if (fmt->block && (width % fmt->block || height % fmt->block)) {
+        PyErr_Format(PyExc_ValueError, "the size must be a multiple of %d for compressed textures", fmt->block);
+        return NULL;
+    }
+
+    if (fmt->block && multisampled) {
+        PyErr_Format(PyExc_TypeError, "compressed textures cannot be multisampled");
         return NULL;
     }
 
@@ -3270,7 +3357,19 @@ static Texture * Context_meth_texture(Context * self, PyObject * args, PyObject 
         for (int32_t level = 0; level < levels; ++level) {
             int32_t w = least_one(width >> level);
             int32_t h = least_one(height >> level);
-            if (cubemap) {
+            if (fmt->block) {
+                int32_t size = compressed_bytes(fmt, w, h);
+                if (cubemap) {
+                    for (int32_t i = 0; i < 6; ++i) {
+                        uint32_t face = GL_TEXTURE_CUBE_MAP_POSITIVE_X + i;
+                        glCompressedTexImage2D(face, level, fmt->internal_format, w, h, 0, size, NULL);
+                    }
+                } else if (array) {
+                    glCompressedTexImage3D(target, level, fmt->internal_format, w, h, array, 0, size * array, NULL);
+                } else {
+                    glCompressedTexImage2D(target, level, fmt->internal_format, w, h, 0, size, NULL);
+                }
+            } else if (cubemap) {
                 for (int32_t i = 0; i < 6; ++i) {
                     uint32_t face = GL_TEXTURE_CUBE_MAP_POSITIVE_X + i;
                     glTexImage2D(face, level, fmt->internal_format, w, h, 0, fmt->format, fmt->type, NULL);
@@ -4145,6 +4244,13 @@ static Framebuffer * Context_meth_framebuffer(Context * self, PyObject * args, P
             return NULL;
         }
 
+        if (texture->fmt->block) {
+            PyErr_Format(PyExc_TypeError, "attachment %d is a compressed texture", i);
+            Py_DECREF(attachments);
+            Py_DECREF(seq);
+            return NULL;
+        }
+
         if (texture->multisampled != multisampled) {
             PyErr_Format(PyExc_ValueError, "attachment %d is %smultisampled unlike the others", i, multisampled ? "not " : "");
             Py_DECREF(attachments);
@@ -4846,7 +4952,7 @@ static Framebuffer * create_external_framebuffer(
         const char * format = PyUnicode_Check(name) ? PyUnicode_AsUTF8(name) : NULL;
         const ImageFormat * fmt = format ? get_image_format(format) : NULL;
 
-        if (!fmt) {
+        if (!fmt || fmt->block) {
             Py_DECREF(seq);
             PyErr_Format(PyExc_ValueError, "invalid format at %d", i);
             return NULL;
@@ -5138,6 +5244,11 @@ static PyObject * Context_meth_copy_buffer_to_texture(Context * self, PyObject *
 
     if (!dst->fmt->color) {
         PyErr_Format(PyExc_TypeError, "cannot copy to depth or stencil textures");
+        return NULL;
+    }
+
+    if (dst->fmt->block) {
+        PyErr_Format(PyExc_TypeError, "cannot copy to compressed textures");
         return NULL;
     }
 
@@ -6084,6 +6195,30 @@ static Context * create_context(PyObject * self) {
         res->has_storage_buffers = 0;
         res->has_draw_indirect = 0;
         int8_t has_anisotropy = 1;
+        int8_t has_bc = 0;
+        int8_t has_rgtc = 0;
+        int8_t has_bptc = 0;
+        int8_t has_etc2 = 0;
+        int8_t has_astc = 0;
+        int32_t compressed_formats[256] = {0};
+        glGetIntegerv(GL_COMPRESSED_TEXTURE_FORMATS, compressed_formats);
+        for (int32_t i = 0; i < 256; ++i) {
+            if (compressed_formats[i] == 0x83F1) {
+                has_bc = 1;
+            }
+            if (compressed_formats[i] == 0x8DBB) {
+                has_rgtc = 1;
+            }
+            if (compressed_formats[i] == 0x8E8C) {
+                has_bptc = 1;
+            }
+            if (compressed_formats[i] == 0x9274) {
+                has_etc2 = 1;
+            }
+            if (compressed_formats[i] == 0x93B0) {
+                has_astc = 1;
+            }
+        }
 #else
         int8_t has_compute_shader = 0;
         int8_t has_shader_image_load_store = 0;
@@ -6091,6 +6226,11 @@ static Context * create_context(PyObject * self) {
         int8_t has_program_interface_query = 0;
         int8_t has_multi_draw_indirect = 0;
         int8_t has_anisotropy = 0;
+        int8_t has_bc = 0;
+        int8_t has_rgtc = 0;
+        int8_t has_bptc = 0;
+        int8_t has_etc2 = 0;
+        int8_t has_astc = 0;
         int32_t extension_count = 0;
         glGetIntegerv(GL_NUM_EXTENSIONS, &extension_count);
         for (int32_t i = 0; i < extension_count; ++i) {
@@ -6116,6 +6256,21 @@ static Context * create_context(PyObject * self) {
             if (!strcmp(name, "GL_EXT_texture_filter_anisotropic")) {
                 has_anisotropy = 1;
             }
+            if (!strcmp(name, "GL_EXT_texture_compression_s3tc")) {
+                has_bc = 1;
+            }
+            if (!strcmp(name, "GL_ARB_texture_compression_rgtc")) {
+                has_rgtc = 1;
+            }
+            if (!strcmp(name, "GL_ARB_texture_compression_bptc")) {
+                has_bptc = 1;
+            }
+            if (!strcmp(name, "GL_ARB_ES3_compatibility")) {
+                has_etc2 = 1;
+            }
+            if (!strcmp(name, "GL_KHR_texture_compression_astc_ldr")) {
+                has_astc = 1;
+            }
         }
         res->has_compute = has_compute_shader && has_shader_image_load_store
             && (void *)glDispatchCompute != (void *)gl_trap
@@ -6129,7 +6284,21 @@ static Context * create_context(PyObject * self) {
         res->has_draw_indirect = has_multi_draw_indirect
             && (void *)glMultiDrawArraysIndirect != (void *)gl_trap
             && (void *)glMultiDrawElementsIndirect != (void *)gl_trap;
+        int8_t has_compressed_functions = (void *)glCompressedTexImage2D != (void *)gl_trap
+            && (void *)glCompressedTexImage3D != (void *)gl_trap
+            && (void *)glCompressedTexSubImage2D != (void *)gl_trap
+            && (void *)glCompressedTexSubImage3D != (void *)gl_trap;
+        has_bc = has_bc && has_compressed_functions;
+        has_rgtc = has_rgtc && has_compressed_functions;
+        has_bptc = has_bptc && has_compressed_functions;
+        has_etc2 = has_etc2 && has_compressed_functions;
+        has_astc = has_astc && has_compressed_functions;
 #endif
+        res->has_compression_bc = has_bc;
+        res->has_compression_rgtc = has_rgtc;
+        res->has_compression_bptc = has_bptc;
+        res->has_compression_etc2 = has_etc2;
+        res->has_compression_astc = has_astc;
         res->max_anisotropy = 1.0f;
         if (has_anisotropy) {
             glGetFloatv(GL_MAX_TEXTURE_MAX_ANISOTROPY, &res->max_anisotropy);
@@ -6149,7 +6318,7 @@ static Context * create_context(PyObject * self) {
             glGetIntegerv(GL_SHADER_STORAGE_BUFFER_OFFSET_ALIGNMENT, &res->storage_buffer_offset_alignment);
         }
         res->info = Py_BuildValue(
-            "{szszszszszsisisisisisisisfsOsOsO}",
+            "{szszszszszsisisisisisisisfsOsOsOs{sOsOsOsOsO}}",
             "backend", gl_backend,
             "vendor", (const char *)glGetString(GL_VENDOR),
             "renderer", (const char *)glGetString(GL_RENDERER),
@@ -6165,7 +6334,13 @@ static Context * create_context(PyObject * self) {
             "max_anisotropy", res->max_anisotropy,
             "compute", res->has_compute ? Py_True : Py_False,
             "storage_buffers", res->has_storage_buffers ? Py_True : Py_False,
-            "draw_indirect", res->has_draw_indirect ? Py_True : Py_False
+            "draw_indirect", res->has_draw_indirect ? Py_True : Py_False,
+            "compression",
+            "bc", res->has_compression_bc ? Py_True : Py_False,
+            "rgtc", res->has_compression_rgtc ? Py_True : Py_False,
+            "bptc", res->has_compression_bptc ? Py_True : Py_False,
+            "etc2", res->has_compression_etc2 ? Py_True : Py_False,
+            "astc", res->has_compression_astc ? Py_True : Py_False
         );
         res->depth_test = 0;
         res->depth_write = 1;
@@ -6337,6 +6512,541 @@ static PyObject * meth_camera(PyObject * self, PyObject * args, PyObject * kwarg
     };
 
     return PyBytes_FromStringAndSize((char *)res, 64);
+}
+
+static int32_t clamp_int(int32_t x, int32_t lo, int32_t hi) {
+    return x < lo ? lo : x > hi ? hi : x;
+}
+
+static void write_le(uint8_t * out, uint64_t bits, int32_t bytes) {
+    for (int32_t i = 0; i < bytes; ++i) {
+        out[i] = (uint8_t)(bits >> (i * 8));
+    }
+}
+
+static void write_be(uint8_t * out, uint64_t bits) {
+    for (int32_t i = 0; i < 8; ++i) {
+        out[i] = (uint8_t)(bits >> (56 - i * 8));
+    }
+}
+
+static void encode_bc4(uint8_t * out, const int32_t * values) {
+    int32_t lo = 255;
+    int32_t hi = 0;
+    for (int32_t i = 0; i < 16; ++i) {
+        lo = values[i] < lo ? values[i] : lo;
+        hi = values[i] > hi ? values[i] : hi;
+    }
+    int32_t palette[8] = {hi, lo};
+    for (int32_t k = 2; k < 8; ++k) {
+        palette[k] = ((8 - k) * hi + (k - 1) * lo + 3) / 7;
+    }
+    uint64_t bits = (uint64_t)hi | (uint64_t)lo << 8;
+    for (int32_t i = 0; i < 16 && hi > lo; ++i) {
+        int32_t best = 0;
+        for (int32_t k = 1; k < 8; ++k) {
+            if (abs(palette[k] - values[i]) < abs(palette[best] - values[i])) {
+                best = k;
+            }
+        }
+        bits |= (uint64_t)best << (16 + i * 3);
+    }
+    write_le(out, bits, 8);
+}
+
+static uint16_t pack565(const double * c) {
+    int32_t r = clamp_int((int32_t)(c[0] * 31.0 / 255.0 + 0.5), 0, 31);
+    int32_t g = clamp_int((int32_t)(c[1] * 63.0 / 255.0 + 0.5), 0, 63);
+    int32_t b = clamp_int((int32_t)(c[2] * 31.0 / 255.0 + 0.5), 0, 31);
+    return (uint16_t)(r << 11 | g << 5 | b);
+}
+
+static void unpack565(uint16_t v, int32_t * c) {
+    int32_t r = v >> 11;
+    int32_t g = (v >> 5) & 63;
+    int32_t b = v & 31;
+    c[0] = r << 3 | r >> 2;
+    c[1] = g << 2 | g >> 4;
+    c[2] = b << 3 | b >> 2;
+}
+
+static int64_t bc1_try(uint8_t * out, const int32_t (* px)[4], const double * e0, const double * e1, int transparent) {
+    uint16_t c0 = pack565(e0);
+    uint16_t c1 = pack565(e1);
+    if (transparent ? c0 > c1 : c0 < c1) {
+        uint16_t t = c0;
+        c0 = c1;
+        c1 = t;
+    }
+    int32_t palette[4][3];
+    unpack565(c0, palette[0]);
+    unpack565(c1, palette[1]);
+    int32_t colors = c0 > c1 ? 4 : 3;
+    for (int32_t c = 0; c < 3; ++c) {
+        if (colors == 4) {
+            palette[2][c] = (2 * palette[0][c] + palette[1][c] + 1) / 3;
+            palette[3][c] = (palette[0][c] + 2 * palette[1][c] + 1) / 3;
+        } else {
+            palette[2][c] = (palette[0][c] + palette[1][c]) / 2;
+            palette[3][c] = 0;
+        }
+    }
+    int64_t error = 0;
+    uint32_t indices = 0;
+    for (int32_t i = 0; i < 16; ++i) {
+        if (transparent && px[i][3] < 128) {
+            indices |= 3u << (i * 2);
+            continue;
+        }
+        int32_t best = 0;
+        int32_t best_error = INT32_MAX;
+        for (int32_t k = 0; k < colors; ++k) {
+            int32_t dr = palette[k][0] - px[i][0];
+            int32_t dg = palette[k][1] - px[i][1];
+            int32_t db = palette[k][2] - px[i][2];
+            int32_t e = dr * dr + dg * dg + db * db;
+            if (e < best_error) {
+                best_error = e;
+                best = k;
+            }
+        }
+        error += best_error;
+        indices |= (uint32_t)best << (i * 2);
+    }
+    write_le(out, (uint64_t)c0 | (uint64_t)c1 << 16 | (uint64_t)indices << 32, 8);
+    return error;
+}
+
+static void encode_bc1(uint8_t * out, const int32_t (* px)[4], int alpha) {
+    int transparent = 0;
+    int32_t count = 0;
+    double mean[3] = {0.0, 0.0, 0.0};
+    for (int32_t i = 0; i < 16; ++i) {
+        if (alpha && px[i][3] < 128) {
+            transparent = 1;
+            continue;
+        }
+        count += 1;
+        for (int32_t c = 0; c < 3; ++c) {
+            mean[c] += px[i][c];
+        }
+    }
+    if (!count) {
+        write_le(out, 0xFFFFFFFF00000000ull, 8);
+        return;
+    }
+    for (int32_t c = 0; c < 3; ++c) {
+        mean[c] /= count;
+    }
+    double cov[3][3] = {{0.0}};
+    for (int32_t i = 0; i < 16; ++i) {
+        if (transparent && px[i][3] < 128) {
+            continue;
+        }
+        double d[3] = {px[i][0] - mean[0], px[i][1] - mean[1], px[i][2] - mean[2]};
+        for (int32_t a = 0; a < 3; ++a) {
+            for (int32_t b = 0; b < 3; ++b) {
+                cov[a][b] += d[a] * d[b];
+            }
+        }
+    }
+    double axis[3] = {1.0, 1.0, 1.0};
+    for (int32_t it = 0; it < 8; ++it) {
+        double next[3];
+        for (int32_t a = 0; a < 3; ++a) {
+            next[a] = cov[a][0] * axis[0] + cov[a][1] * axis[1] + cov[a][2] * axis[2];
+        }
+        double norm = fabs(next[0]) + fabs(next[1]) + fabs(next[2]);
+        if (norm < 1e-9) {
+            break;
+        }
+        for (int32_t a = 0; a < 3; ++a) {
+            axis[a] = next[a] / norm;
+        }
+    }
+    double lo = 1e30;
+    double hi = -1e30;
+    double e0[3];
+    double e1[3];
+    for (int32_t i = 0; i < 16; ++i) {
+        if (transparent && px[i][3] < 128) {
+            continue;
+        }
+        double t = (px[i][0] - mean[0]) * axis[0] + (px[i][1] - mean[1]) * axis[1] + (px[i][2] - mean[2]) * axis[2];
+        if (t < lo) {
+            lo = t;
+            e1[0] = px[i][0];
+            e1[1] = px[i][1];
+            e1[2] = px[i][2];
+        }
+        if (t > hi) {
+            hi = t;
+            e0[0] = px[i][0];
+            e0[1] = px[i][1];
+            e0[2] = px[i][2];
+        }
+    }
+    int64_t error = bc1_try(out, px, e0, e1, transparent);
+
+    for (int32_t round = 0; round < 2; ++round) {
+        uint16_t c0 = (uint16_t)(out[0] | out[1] << 8);
+        uint16_t c1 = (uint16_t)(out[2] | out[3] << 8);
+        uint32_t indices = (uint32_t)(out[4] | out[5] << 8 | out[6] << 16 | (uint32_t)out[7] << 24);
+        const double weights4[4] = {0.0, 1.0, 1.0 / 3.0, 2.0 / 3.0};
+        const double weights3[4] = {0.0, 1.0, 0.5, 0.0};
+        const double * weights = c0 > c1 ? weights4 : weights3;
+        double aa = 0.0, bb = 0.0, ab = 0.0;
+        double ax[3] = {0.0, 0.0, 0.0};
+        double bx[3] = {0.0, 0.0, 0.0};
+        for (int32_t i = 0; i < 16; ++i) {
+            if (transparent && px[i][3] < 128) {
+                continue;
+            }
+            double t = weights[(indices >> (i * 2)) & 3];
+            aa += (1.0 - t) * (1.0 - t);
+            bb += t * t;
+            ab += t * (1.0 - t);
+            for (int32_t c = 0; c < 3; ++c) {
+                ax[c] += (1.0 - t) * px[i][c];
+                bx[c] += t * px[i][c];
+            }
+        }
+        double det = aa * bb - ab * ab;
+        if (fabs(det) < 1e-9) {
+            break;
+        }
+        double a[3];
+        double b[3];
+        for (int32_t c = 0; c < 3; ++c) {
+            a[c] = (ax[c] * bb - bx[c] * ab) / det;
+            b[c] = (bx[c] * aa - ax[c] * ab) / det;
+        }
+        uint8_t candidate[8];
+        int64_t candidate_error = bc1_try(candidate, px, a, b, transparent);
+        if (candidate_error >= error) {
+            break;
+        }
+        error = candidate_error;
+        memcpy(out, candidate, 8);
+    }
+}
+
+static const int32_t etc_modifiers[8][2] = {
+    {2, 8}, {5, 17}, {9, 29}, {13, 42}, {18, 60}, {24, 80}, {33, 106}, {47, 183},
+};
+
+static int64_t etc_subblock(const int32_t (* px)[4], const int32_t * members, const int32_t * base, int32_t * table, int32_t * indices) {
+    int64_t best_error = INT64_MAX;
+    for (int32_t t = 0; t < 8; ++t) {
+        const int32_t mods[4] = {etc_modifiers[t][0], etc_modifiers[t][1], -etc_modifiers[t][0], -etc_modifiers[t][1]};
+        int64_t error = 0;
+        int32_t picked[8];
+        for (int32_t j = 0; j < 8; ++j) {
+            const int32_t * p = px[members[j]];
+            int32_t best = 0;
+            int32_t best_pixel = INT32_MAX;
+            for (int32_t k = 0; k < 4; ++k) {
+                int32_t dr = clamp_int(base[0] + mods[k], 0, 255) - p[0];
+                int32_t dg = clamp_int(base[1] + mods[k], 0, 255) - p[1];
+                int32_t db = clamp_int(base[2] + mods[k], 0, 255) - p[2];
+                int32_t e = dr * dr + dg * dg + db * db;
+                if (e < best_pixel) {
+                    best_pixel = e;
+                    best = k;
+                }
+            }
+            error += best_pixel;
+            picked[j] = best;
+        }
+        if (error < best_error) {
+            best_error = error;
+            *table = t;
+            memcpy(indices, picked, sizeof(picked));
+        }
+    }
+    return best_error;
+}
+
+static void encode_etc2(uint8_t * out, const int32_t (* px)[4]) {
+    int64_t best_error = INT64_MAX;
+    uint64_t best_bits = 0;
+    for (int32_t flip = 0; flip < 2; ++flip) {
+        int32_t members[2][8];
+        int32_t counts[2] = {0, 0};
+        double mean[2][3] = {{0.0}};
+        for (int32_t i = 0; i < 16; ++i) {
+            int32_t x = i & 3;
+            int32_t y = i >> 2;
+            int32_t s = flip ? y >= 2 : x >= 2;
+            members[s][counts[s]++] = i;
+            for (int32_t c = 0; c < 3; ++c) {
+                mean[s][c] += px[i][c] / 8.0;
+            }
+        }
+        for (int32_t diff = 0; diff < 2; ++diff) {
+            int32_t q[2][3];
+            int32_t base[2][3];
+            int valid = 1;
+            for (int32_t s = 0; s < 2; ++s) {
+                for (int32_t c = 0; c < 3; ++c) {
+                    q[s][c] = (int32_t)(mean[s][c] * (diff ? 31.0 : 15.0) / 255.0 + 0.5);
+                    base[s][c] = diff ? (q[s][c] << 3 | q[s][c] >> 2) : q[s][c] * 17;
+                }
+            }
+            for (int32_t c = 0; c < 3 && diff; ++c) {
+                int32_t d = q[1][c] - q[0][c];
+                valid = valid && d >= -4 && d <= 3;
+            }
+            if (!valid) {
+                continue;
+            }
+            int32_t tables[2];
+            int32_t indices[2][8];
+            int64_t error = etc_subblock(px, members[0], base[0], &tables[0], indices[0]);
+            error += etc_subblock(px, members[1], base[1], &tables[1], indices[1]);
+            if (error >= best_error) {
+                continue;
+            }
+            best_error = error;
+            uint64_t bits = 0;
+            if (diff) {
+                bits |= (uint64_t)q[0][0] << 59 | (uint64_t)((q[1][0] - q[0][0]) & 7) << 56;
+                bits |= (uint64_t)q[0][1] << 51 | (uint64_t)((q[1][1] - q[0][1]) & 7) << 48;
+                bits |= (uint64_t)q[0][2] << 43 | (uint64_t)((q[1][2] - q[0][2]) & 7) << 40;
+            } else {
+                bits |= (uint64_t)q[0][0] << 60 | (uint64_t)q[1][0] << 56;
+                bits |= (uint64_t)q[0][1] << 52 | (uint64_t)q[1][1] << 48;
+                bits |= (uint64_t)q[0][2] << 44 | (uint64_t)q[1][2] << 40;
+            }
+            bits |= (uint64_t)tables[0] << 37 | (uint64_t)tables[1] << 34 | (uint64_t)diff << 33 | (uint64_t)flip << 32;
+            for (int32_t s = 0; s < 2; ++s) {
+                for (int32_t j = 0; j < 8; ++j) {
+                    int32_t i = members[s][j];
+                    int32_t p = (i & 3) * 4 + (i >> 2);
+                    bits |= (uint64_t)(indices[s][j] >> 1) << (16 + p) | (uint64_t)(indices[s][j] & 1) << p;
+                }
+            }
+            best_bits = bits;
+        }
+    }
+    write_be(out, best_bits);
+}
+
+static const int32_t eac_modifiers[16][8] = {
+    {-3, -6, -9, -15, 2, 5, 8, 14},
+    {-3, -7, -10, -13, 2, 6, 9, 12},
+    {-2, -5, -8, -13, 1, 4, 7, 12},
+    {-2, -4, -6, -13, 1, 3, 5, 12},
+    {-3, -6, -8, -12, 2, 5, 7, 11},
+    {-3, -7, -9, -11, 2, 6, 8, 10},
+    {-4, -7, -8, -11, 3, 6, 7, 10},
+    {-3, -5, -8, -11, 2, 4, 7, 10},
+    {-2, -6, -8, -10, 1, 5, 7, 9},
+    {-2, -5, -8, -10, 1, 4, 7, 9},
+    {-2, -4, -8, -10, 1, 3, 7, 9},
+    {-2, -5, -7, -10, 1, 4, 6, 9},
+    {-3, -4, -7, -10, 2, 3, 6, 9},
+    {-1, -2, -3, -10, 0, 1, 2, 9},
+    {-4, -6, -8, -9, 3, 5, 7, 8},
+    {-3, -5, -7, -9, 2, 4, 6, 8},
+};
+
+static void encode_eac(uint8_t * out, const int32_t * values, int r11) {
+    int32_t targets[16];
+    int32_t lo = INT32_MAX;
+    int32_t hi = INT32_MIN;
+    for (int32_t i = 0; i < 16; ++i) {
+        targets[i] = r11 ? (values[i] * 2047 + 127) / 255 : values[i];
+        lo = targets[i] < lo ? targets[i] : lo;
+        hi = targets[i] > hi ? targets[i] : hi;
+    }
+    int32_t scale = r11 ? 8 : 1;
+    int32_t limit = r11 ? 2047 : 255;
+    int64_t best_error = INT64_MAX;
+    uint64_t best_bits = 0;
+    for (int32_t t = 0; t < 16; ++t) {
+        int32_t span = (eac_modifiers[t][7] - eac_modifiers[t][3]) * scale;
+        int32_t guess = (hi - lo + span / 2) / span;
+        for (int32_t mult = guess - 1; mult <= guess + 1; ++mult) {
+            if (mult < 1 || mult > 15) {
+                continue;
+            }
+            double center = (lo + hi) / 2.0 - mult * scale * (eac_modifiers[t][3] + eac_modifiers[t][7]) / 2.0;
+            int32_t base_guess = r11 ? (int32_t)((center - 4.0) / 8.0 + 0.5) : (int32_t)(center + 0.5);
+            for (int32_t base = base_guess - 1; base <= base_guess + 1; ++base) {
+                if (base < 0 || base > 255) {
+                    continue;
+                }
+                int32_t start = r11 ? base * 8 + 4 : base;
+                int64_t error = 0;
+                uint64_t bits = (uint64_t)base << 56 | (uint64_t)mult << 52 | (uint64_t)t << 48;
+                for (int32_t i = 0; i < 16; ++i) {
+                    int32_t best = 0;
+                    int32_t best_pixel = INT32_MAX;
+                    for (int32_t k = 0; k < 8; ++k) {
+                        int32_t d = clamp_int(start + eac_modifiers[t][k] * mult * scale, 0, limit) - targets[i];
+                        if (d * d < best_pixel) {
+                            best_pixel = d * d;
+                            best = k;
+                        }
+                    }
+                    error += best_pixel;
+                    int32_t p = (i & 3) * 4 + (i >> 2);
+                    bits |= (uint64_t)best << (45 - p * 3);
+                }
+                if (error < best_error) {
+                    best_error = error;
+                    best_bits = bits;
+                }
+            }
+        }
+    }
+    write_be(out, best_bits);
+}
+
+static PyObject * meth_compress(PyObject * self, PyObject * args, PyObject * kwargs) {
+    static char * keywords[] = {"data", "size", "format", NULL};
+
+    PyObject * data = NULL;
+    int32_t width = 0;
+    int32_t height = 0;
+    const char * format = NULL;
+
+    if (!PyArg_ParseTupleAndKeywords(args, kwargs, "O(ii)s", keywords, &data, &width, &height, &format)) {
+        return NULL;
+    }
+
+    const ImageFormat * fmt = get_image_format(format);
+    uint32_t internal_format = fmt ? fmt->internal_format : 0;
+    switch (internal_format) {
+        case 0x83F1: case 0x83F3: case 0x8DBB: case 0x8DBD: case 0x9274: case 0x9278: case 0x9270: case 0x9272:
+            break;
+        default:
+            PyErr_Format(PyExc_ValueError, "cannot compress to \"%s\"", format);
+            return NULL;
+    }
+
+    if (width <= 0 || height <= 0) {
+        PyErr_Format(PyExc_ValueError, "invalid size");
+        return NULL;
+    }
+
+    Py_buffer view = {0};
+    if (PyObject_GetBuffer(data, &view, PyBUF_SIMPLE)) {
+        return NULL;
+    }
+
+    if (view.len != (Py_ssize_t)width * height * 4) {
+        PyErr_Format(PyExc_ValueError, "invalid data size, expected %d rgba8 bytes, got %zd", width * height * 4, view.len);
+        PyBuffer_Release(&view);
+        return NULL;
+    }
+
+    const uint8_t * pixels = (const uint8_t *)view.buf;
+    int32_t blocks_x = (width + 3) / 4;
+    int32_t blocks_y = (height + 3) / 4;
+    PyObject * res = PyBytes_FromStringAndSize(NULL, (Py_ssize_t)blocks_x * blocks_y * fmt->block_bytes);
+    uint8_t * out = (uint8_t *)PyBytes_AsString(res);
+
+    for (int32_t by = 0; by < blocks_y; ++by) {
+        for (int32_t bx = 0; bx < blocks_x; ++bx) {
+            int32_t px[16][4];
+            int32_t channels[4][16];
+            for (int32_t i = 0; i < 16; ++i) {
+                int32_t x = bx * 4 + (i & 3) < width ? bx * 4 + (i & 3) : width - 1;
+                int32_t y = by * 4 + (i >> 2) < height ? by * 4 + (i >> 2) : height - 1;
+                for (int32_t c = 0; c < 4; ++c) {
+                    px[i][c] = pixels[(y * width + x) * 4 + c];
+                    channels[c][i] = px[i][c];
+                }
+            }
+            switch (internal_format) {
+                case 0x83F1:
+                    encode_bc1(out, px, 1);
+                    break;
+                case 0x83F3:
+                    encode_bc4(out, channels[3]);
+                    encode_bc1(out + 8, px, 0);
+                    break;
+                case 0x8DBB:
+                    encode_bc4(out, channels[0]);
+                    break;
+                case 0x8DBD:
+                    encode_bc4(out, channels[0]);
+                    encode_bc4(out + 8, channels[1]);
+                    break;
+                case 0x9274:
+                    encode_etc2(out, px);
+                    break;
+                case 0x9278:
+                    encode_eac(out, channels[3], 0);
+                    encode_etc2(out + 8, px);
+                    break;
+                case 0x9270:
+                    encode_eac(out, channels[0], 1);
+                    break;
+                case 0x9272:
+                    encode_eac(out, channels[0], 1);
+                    encode_eac(out + 8, channels[1], 1);
+                    break;
+            }
+            out += fmt->block_bytes;
+        }
+    }
+
+    PyBuffer_Release(&view);
+    return res;
+}
+
+static PyObject * meth_downscale(PyObject * self, PyObject * args, PyObject * kwargs) {
+    static char * keywords[] = {"data", "size", NULL};
+
+    PyObject * data = NULL;
+    int32_t width = 0;
+    int32_t height = 0;
+
+    if (!PyArg_ParseTupleAndKeywords(args, kwargs, "O(ii)", keywords, &data, &width, &height)) {
+        return NULL;
+    }
+
+    if (width <= 0 || height <= 0) {
+        PyErr_Format(PyExc_ValueError, "invalid size");
+        return NULL;
+    }
+
+    Py_buffer view = {0};
+    if (PyObject_GetBuffer(data, &view, PyBUF_SIMPLE)) {
+        return NULL;
+    }
+
+    if (view.len != (Py_ssize_t)width * height * 4) {
+        PyErr_Format(PyExc_ValueError, "invalid data size, expected %d rgba8 bytes, got %zd", width * height * 4, view.len);
+        PyBuffer_Release(&view);
+        return NULL;
+    }
+
+    const uint8_t * pixels = (const uint8_t *)view.buf;
+    int32_t w = least_one(width / 2);
+    int32_t h = least_one(height / 2);
+    PyObject * res = PyBytes_FromStringAndSize(NULL, (Py_ssize_t)w * h * 4);
+    uint8_t * out = (uint8_t *)PyBytes_AsString(res);
+
+    for (int32_t y = 0; y < h; ++y) {
+        int32_t y0 = y * 2;
+        int32_t y1 = y * 2 + 1 < height ? y * 2 + 1 : height - 1;
+        for (int32_t x = 0; x < w; ++x) {
+            int32_t x0 = x * 2;
+            int32_t x1 = x * 2 + 1 < width ? x * 2 + 1 : width - 1;
+            for (int32_t c = 0; c < 4; ++c) {
+                int32_t sum = pixels[(y0 * width + x0) * 4 + c] + pixels[(y0 * width + x1) * 4 + c];
+                sum += pixels[(y1 * width + x0) * 4 + c] + pixels[(y1 * width + x1) * 4 + c];
+                out[(y * w + x) * 4 + c] = (uint8_t)((sum + 2) / 4);
+            }
+        }
+    }
+
+    PyBuffer_Release(&view);
+    return res;
 }
 
 static void Buffer_dealloc(Buffer * self) {
@@ -6880,6 +7590,8 @@ static PyMethodDef module_methods[] = {
     {"get_context", (PyCFunction)meth_get_context, METH_NOARGS, NULL},
     {"headless_context", (PyCFunction)meth_headless_context, METH_NOARGS, NULL},
     {"camera", (PyCFunction)meth_camera, METH_VARARGS | METH_KEYWORDS, NULL},
+    {"compress", (PyCFunction)meth_compress, METH_VARARGS | METH_KEYWORDS, NULL},
+    {"downscale", (PyCFunction)meth_downscale, METH_VARARGS | METH_KEYWORDS, NULL},
     {0},
 };
 

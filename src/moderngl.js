@@ -2,6 +2,11 @@
   gl.getExtension('EXT_color_buffer_float');
   gl.getExtension('EXT_float_blend');
   const anisotropic = gl.getExtension('EXT_texture_filter_anisotropic');
+  gl.getExtension('WEBGL_compressed_texture_s3tc');
+  gl.getExtension('EXT_texture_compression_rgtc');
+  gl.getExtension('EXT_texture_compression_bptc');
+  gl.getExtension('WEBGL_compressed_texture_etc');
+  gl.getExtension('WEBGL_compressed_texture_astc');
   const decoder = new TextDecoder();
   const encoder = new TextEncoder();
 
@@ -128,6 +133,18 @@ precision highp usampler2DArray;`;
     moderngl_glClearBufferuiv: (buffer, drawbuffer, value) => gl.clearBufferuiv(buffer, drawbuffer, wasm.HEAPU32, value >> 2),
     moderngl_glClientWaitSync: (sync, flags, timeout) => gl.clientWaitSync(get(sync), flags, 0),
     moderngl_glCompileShader: (shader) => gl.compileShader(get(shader)),
+    moderngl_glCompressedTexImage2D: (target, level, internalFormat, width, height, border, imageSize, data) => {
+      gl.compressedTexImage2D(target, level, internalFormat, width, height, border, data ? wasm.HEAPU8.subarray(data, data + imageSize) : new Uint8Array(imageSize));
+    },
+    moderngl_glCompressedTexImage3D: (target, level, internalFormat, width, height, depth, border, imageSize, data) => {
+      gl.compressedTexImage3D(target, level, internalFormat, width, height, depth, border, data ? wasm.HEAPU8.subarray(data, data + imageSize) : new Uint8Array(imageSize));
+    },
+    moderngl_glCompressedTexSubImage2D: (target, level, x, y, width, height, format, imageSize, data) => {
+      gl.compressedTexSubImage2D(target, level, x, y, width, height, format, wasm.HEAPU8.subarray(data, data + imageSize));
+    },
+    moderngl_glCompressedTexSubImage3D: (target, level, x, y, z, width, height, depth, format, imageSize, data) => {
+      gl.compressedTexSubImage3D(target, level, x, y, z, width, height, depth, format, wasm.HEAPU8.subarray(data, data + imageSize));
+    },
     moderngl_glCopyBufferSubData: (readTarget, writeTarget, readOffset, writeOffset, size) => gl.copyBufferSubData(readTarget, writeTarget, readOffset, writeOffset, size),
     moderngl_glCreateProgram: () => add(gl.createProgram()),
     moderngl_glCreateShader: (type) => add(gl.createShader(type)),

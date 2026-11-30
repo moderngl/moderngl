@@ -145,7 +145,7 @@ Without a window, ``moderngl.headless_context()`` makes a hidden OpenGL 3.3 core
     ...
     headless.release()
 
-``ctx.info`` holds the backend (``'gl'`` or ``'webgl'``), vendor, renderer, version, the limits in use, ``max_anisotropy`` and the optional features: ``compute`` (compute shaders, storage images and memory barriers), ``storage_buffers`` and ``draw_indirect``.
+``ctx.info`` holds the backend (``'gl'`` or ``'webgl'``), vendor, renderer, version, the limits in use, ``max_anisotropy`` and the optional features: ``compute`` (compute shaders, storage images and memory barriers), ``storage_buffers``, ``draw_indirect`` and ``compression``, the compressed texture families ``bc``, ``rgtc``, ``bptc``, ``etc2`` and ``astc``.
 Include it when reporting bugs.
 
 .. _headless:
@@ -347,6 +347,50 @@ Textures
 - ``multisampled=True`` makes a 4 sample texture. Multisampled textures can be rendered to, cleared and resolved with ``ctx.copy_texture()`` or ``ctx.present()``, not sampled, written or read.
 - ``levels=0`` allocates the full mipmap chain, ``texture.mipmaps()`` generates it.
 - Rows of pixel data are aligned to 4 bytes.
+
+.. _compressed-textures:
+
+Compressed textures
+~~~~~~~~~~~~~~~~~~~
+
+Compressed formats cut texture memory 4 to 8 times when lossy quality is fine.
+No single family works everywhere, pick one per platform from ``ctx.info``:
+
+.. code::
+
+    if ctx.info['compression']['bc']:
+        fmt = 'bc3-rgba-unorm'
+    elif ctx.info['compression']['etc2']:
+        fmt = 'etc2-rgba8unorm'
+    else:
+        fmt = 'rgba8unorm'
+
+    data = pixels if fmt == 'rgba8unorm' else moderngl.compress(pixels, size, fmt)
+    texture = ctx.texture(size, fmt, data)
+
+====================================== =========== =========================== =========================
+Formats                                Bytes/block ``ctx.info['compression']`` Where
+====================================== =========== =========================== =========================
+``bc1-rgba-unorm`` ``bc3-rgba-unorm``  8 16        ``bc``                      desktop, desktop browsers
+``bc4-r-unorm`` ``bc5-rg-unorm``       8 16        ``rgtc``                    desktop, desktop browsers
+``bc7-rgba-unorm``                     16          ``bptc``                    desktop, desktop browsers
+``etc2-rgb8unorm`` ``etc2-rgba8unorm`` 8 16        ``etc2``                    mobile, desktop GL
+``eac-r11unorm`` ``eac-rg11unorm``     8 16        ``etc2``                    mobile, desktop GL
+``astc-4x4-unorm`` ``astc-6x6-unorm``  16 16       ``astc``                    mobile, some desktops
+====================================== =========== =========================== =========================
+
+- Blocks are 4x4 pixels, 6x6 for ``astc-6x6-unorm``. The texture size must be a multiple of the block size.
+- ``texture.write()`` writes whole levels, ``layer=`` works. The data is the raw blocks, no row alignment.
+- ``texture.mipmaps()`` does not work, write every level. ``moderngl.downscale()`` and ``moderngl.compress()`` build the chain on the CPU.
+- Compressed textures can only be sampled. They cannot be rendered to, read, copied or used as storage images.
+- Desktop drivers may emulate ETC2, it works but saves no memory.
+
+.. code::
+
+    texture = ctx.texture(size, fmt, levels=0)
+    for level in range(texture.levels):
+        texture.write(moderngl.compress(pixels, size, fmt), level=level)
+        pixels, size = moderngl.downscale(pixels, size), (max(size[0] // 2, 1), max(size[1] // 2, 1))
 
 Samplers
 ~~~~~~~~
@@ -756,6 +800,17 @@ Module
     A column major ``mat4`` view projection as 64 bytes, ready for a uniform buffer.
     ``fov=0.0`` makes an orthographic projection, ``size`` is its half height.
     ``clip=True`` maps depth to 0..1 instead of -1..1.
+
+.. py:function:: compress(data, size, format) -> bytes
+
+    Compress rgba8 pixels into the blocks of a compressed format, ready for ``ctx.texture()`` or ``texture.write()``.
+    Supports ``bc1-rgba-unorm``, ``bc3-rgba-unorm``, ``bc4-r-unorm``, ``bc5-rg-unorm``, ``etc2-rgb8unorm``, ``etc2-rgba8unorm``, ``eac-r11unorm`` and ``eac-rg11unorm``.
+    Single channel formats take red, two channel formats take red and green. Any size works, partial blocks repeat the edge pixels.
+    A simple encoder, good enough for generated content and prototypes. Compress shipped assets offline with a dedicated tool.
+
+.. py:function:: downscale(data, size) -> bytes
+
+    Halve rgba8 pixels with a 2x2 box filter, the next mipmap level. The new size is ``(max(w // 2, 1), max(h // 2, 1))``.
 
 Context
 ~~~~~~~
@@ -1368,6 +1423,8 @@ depth24plus          1          4     depth
 depth24plus-stencil8 2          4     depth-stencil
 depth32float         1          4     depth
 ==================== ========== ===== =============
+
+Compressed formats are sampled as float, see :ref:`compressed-textures`.
 
 Vertex formats
 ~~~~~~~~~~~~~~

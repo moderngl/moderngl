@@ -525,6 +525,7 @@ def test_info(ctx):
         'compute',
         'storage_buffers',
         'draw_indirect',
+        'compression',
     }
     assert isinstance(ctx.info['version'], str)
     assert 1 <= ctx.info['max_samplers'] <= 16
@@ -612,6 +613,83 @@ def test_texture_layers(ctx):
     cubemap.write(bytes(64), layer=5)
     with pytest.raises(TypeError):
         ctx.texture((4, 4), cubemap=True, array=2)
+
+
+def test_texture_compressed(ctx):
+    if not ctx.info['compression']['bc']:
+        pytest.skip('no bc compression')
+    red = bytes([0x00, 0xF8, 0x00, 0xF8, 0, 0, 0, 0])
+    texture = ctx.texture((8, 8), 'bc1-rgba-unorm', red * 4, levels=0)
+    texture.write(red, level=1)
+    texture.write(red, level=3)
+    array = ctx.texture((4, 4), 'bc3-rgba-unorm', bytes(48), array=3)
+    array.write(bytes(16), layer=1)
+    cubemap = ctx.texture((4, 4), 'bc1-rgba-unorm', bytes(48), cubemap=True)
+    cubemap.write(red, layer=5)
+    with pytest.raises(ValueError, match='multiple of 4'):
+        ctx.texture((6, 6), 'bc1-rgba-unorm')
+    with pytest.raises(ValueError, match='full level'):
+        texture.write(red, size=(4, 4))
+    with pytest.raises(ValueError, match='invalid data size'):
+        texture.write(red)
+    with pytest.raises(TypeError, match='compressed'):
+        texture.mipmaps()
+    with pytest.raises(TypeError, match='compressed'):
+        texture.read()
+    with pytest.raises(TypeError, match='compressed'):
+        ctx.framebuffer([texture])
+
+
+@pytest.mark.parametrize('format, info, channels', [
+    ('bc1-rgba-unorm', 'bc', 3),
+    ('bc3-rgba-unorm', 'bc', 4),
+    ('bc4-r-unorm', 'rgtc', 1),
+    ('bc5-rg-unorm', 'rgtc', 2),
+    ('etc2-rgb8unorm', 'etc2', 3),
+    ('etc2-rgba8unorm', 'etc2', 4),
+    ('eac-r11unorm', 'etc2', 1),
+    ('eac-rg11unorm', 'etc2', 2),
+])
+def test_compress(ctx, format, info, channels):
+    if not ctx.info['compression'][info]:
+        pytest.skip(f'no {info} compression')
+    pixels = bytes([200, 100, 50, 255]) * 64
+    data = moderngl.compress(pixels, (8, 8), format)
+    assert len(moderngl.compress(pixels[:24], (3, 2), format)) == len(data) // 4
+    texture = ctx.texture((8, 8), format, data)
+    ctx.shaders['fetch.frag'] = """
+        #version 330 core
+        uniform sampler2D Source;
+        layout (location = 0) out vec4 out_color;
+        void main() {
+            out_color = texelFetch(Source, ivec2(gl_FragCoord.xy), 0);
+        }
+    """
+    output = ctx.texture((8, 8), 'rgba8unorm')
+    ctx.pipeline(
+        'fullscreen.vert',
+        'fetch.frag',
+        samplers={'Source': 0},
+        vertex_array=ctx.vertex_array([], vertices=3),
+        framebuffer=ctx.framebuffer([output]),
+        resources=ctx.resources(samplers={0: ctx.sampler(texture)}),
+    ).run()
+    result = output.read().wait()
+    for i in range(channels):
+        assert abs(result[i] - pixels[i]) <= 4
+    with pytest.raises(ValueError):
+        moderngl.compress(pixels, (8, 8), 'rgba8unorm')
+    with pytest.raises(ValueError):
+        moderngl.compress(pixels, (4, 4), format)
+
+
+def test_downscale():
+    pixels = bytes([0, 0, 0, 0, 4, 8, 12, 16, 8, 16, 24, 32, 12, 24, 36, 48])
+    assert moderngl.downscale(pixels, (2, 2)) == bytes([6, 12, 18, 24])
+    assert len(moderngl.downscale(bytes(5 * 3 * 4), (5, 3))) == 2 * 1 * 4
+    assert len(moderngl.downscale(bytes(4), (1, 1))) == 4
+    with pytest.raises(ValueError):
+        moderngl.downscale(bytes(8), (2, 2))
 
 
 def test_texture_levels(ctx):

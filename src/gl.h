@@ -18,6 +18,7 @@ enum {
     GL_COLOR_BUFFER_BIT = 0x00004000,
     GL_COMPARE_REF_TO_TEXTURE = 0x884E,
     GL_COMPILE_STATUS = 0x8B81,
+    GL_COMPRESSED_TEXTURE_FORMATS = 0x86A3,
     GL_COMPUTE_SHADER = 0x91B9,
     GL_CONDITION_SATISFIED = 0x911C,
     GL_COPY_READ_BUFFER = 0x8F36,
@@ -165,6 +166,10 @@ static THREAD_LOCAL void (GLAPI * glClearBufferfv)(uint32_t buffer, int32_t draw
 static THREAD_LOCAL void (GLAPI * glClearBufferiv)(uint32_t buffer, int32_t drawbuffer, const int32_t * value) = (void *)gl_trap;
 static THREAD_LOCAL void (GLAPI * glClearBufferuiv)(uint32_t buffer, int32_t drawbuffer, const uint32_t * value) = (void *)gl_trap;
 static THREAD_LOCAL void (GLAPI * glCompileShader)(uint32_t shader) = (void *)gl_trap;
+static THREAD_LOCAL void (GLAPI * glCompressedTexImage2D)(uint32_t target, int32_t level, uint32_t internal_format, int32_t width, int32_t height, int32_t border, int32_t image_size, const void * data) = (void *)gl_trap;
+static THREAD_LOCAL void (GLAPI * glCompressedTexImage3D)(uint32_t target, int32_t level, uint32_t internal_format, int32_t width, int32_t height, int32_t depth, int32_t border, int32_t image_size, const void * data) = (void *)gl_trap;
+static THREAD_LOCAL void (GLAPI * glCompressedTexSubImage2D)(uint32_t target, int32_t level, int32_t x, int32_t y, int32_t width, int32_t height, uint32_t format, int32_t image_size, const void * data) = (void *)gl_trap;
+static THREAD_LOCAL void (GLAPI * glCompressedTexSubImage3D)(uint32_t target, int32_t level, int32_t x, int32_t y, int32_t z, int32_t width, int32_t height, int32_t depth, uint32_t format, int32_t image_size, const void * data) = (void *)gl_trap;
 static THREAD_LOCAL void (GLAPI * glCopyBufferSubData)(uint32_t read_target, uint32_t write_target, intptr_t read_offset, intptr_t write_offset, intptr_t size) = (void *)gl_trap;
 static THREAD_LOCAL uint32_t (GLAPI * glCreateProgram)(void) = (void *)gl_trap;
 static THREAD_LOCAL uint32_t (GLAPI * glCreateShader)(uint32_t type) = (void *)gl_trap;
@@ -746,6 +751,10 @@ static int load_gl(PyObject * loader) {
         {"glMultiDrawArraysIndirect", (void **)&glMultiDrawArraysIndirect},
         {"glMultiDrawElementsIndirect", (void **)&glMultiDrawElementsIndirect},
         {"glBindImageTexture", (void **)&glBindImageTexture},
+        {"glCompressedTexImage2D", (void **)&glCompressedTexImage2D},
+        {"glCompressedTexImage3D", (void **)&glCompressedTexImage3D},
+        {"glCompressedTexSubImage2D", (void **)&glCompressedTexSubImage2D},
+        {"glCompressedTexSubImage3D", (void **)&glCompressedTexSubImage3D},
         {NULL},
     };
 
@@ -836,6 +845,10 @@ extern void glClearBufferfv(uint32_t buffer, int32_t drawbuffer, const float * v
 extern void glClearBufferiv(uint32_t buffer, int32_t drawbuffer, const int32_t * value) __asm__("moderngl_glClearBufferiv");
 extern void glClearBufferuiv(uint32_t buffer, int32_t drawbuffer, const uint32_t * value) __asm__("moderngl_glClearBufferuiv");
 extern void glCompileShader(uint32_t shader) __asm__("moderngl_glCompileShader");
+extern void glCompressedTexImage2D(uint32_t target, int32_t level, uint32_t internal_format, int32_t width, int32_t height, int32_t border, int32_t image_size, const void * data) __asm__("moderngl_glCompressedTexImage2D");
+extern void glCompressedTexImage3D(uint32_t target, int32_t level, uint32_t internal_format, int32_t width, int32_t height, int32_t depth, int32_t border, int32_t image_size, const void * data) __asm__("moderngl_glCompressedTexImage3D");
+extern void glCompressedTexSubImage2D(uint32_t target, int32_t level, int32_t x, int32_t y, int32_t width, int32_t height, uint32_t format, int32_t image_size, const void * data) __asm__("moderngl_glCompressedTexSubImage2D");
+extern void glCompressedTexSubImage3D(uint32_t target, int32_t level, int32_t x, int32_t y, int32_t z, int32_t width, int32_t height, int32_t depth, uint32_t format, int32_t image_size, const void * data) __asm__("moderngl_glCompressedTexSubImage3D");
 extern void glCopyBufferSubData(uint32_t read_target, uint32_t write_target, intptr_t read_offset, intptr_t write_offset, intptr_t size) __asm__("moderngl_glCopyBufferSubData");
 extern uint32_t glCreateProgram(void) __asm__("moderngl_glCreateProgram");
 extern uint32_t glCreateShader(uint32_t type) __asm__("moderngl_glCreateShader");
@@ -986,6 +999,11 @@ static const char webgl_js[] =
     "  gl.getExtension('EXT_color_buffer_float');\n"
     "  gl.getExtension('EXT_float_blend');\n"
     "  const anisotropic = gl.getExtension('EXT_texture_filter_anisotropic');\n"
+    "  gl.getExtension('WEBGL_compressed_texture_s3tc');\n"
+    "  gl.getExtension('EXT_texture_compression_rgtc');\n"
+    "  gl.getExtension('EXT_texture_compression_bptc');\n"
+    "  gl.getExtension('WEBGL_compressed_texture_etc');\n"
+    "  gl.getExtension('WEBGL_compressed_texture_astc');\n"
     "  const decoder = new TextDecoder();\n"
     "  const encoder = new TextEncoder();\n"
     "\n"
@@ -1112,6 +1130,18 @@ static const char webgl_js[] =
     "    moderngl_glClearBufferuiv: (buffer, drawbuffer, value) => gl.clearBufferuiv(buffer, drawbuffer, wasm.HEAPU32, value >> 2),\n"
     "    moderngl_glClientWaitSync: (sync, flags, timeout) => gl.clientWaitSync(get(sync), flags, 0),\n"
     "    moderngl_glCompileShader: (shader) => gl.compileShader(get(shader)),\n"
+    "    moderngl_glCompressedTexImage2D: (target, level, internalFormat, width, height, border, imageSize, data) => {\n"
+    "      gl.compressedTexImage2D(target, level, internalFormat, width, height, border, data \? wasm.HEAPU8.subarray(data, data + imageSize) : new Uint8Array(imageSize));\n"
+    "    },\n"
+    "    moderngl_glCompressedTexImage3D: (target, level, internalFormat, width, height, depth, border, imageSize, data) => {\n"
+    "      gl.compressedTexImage3D(target, level, internalFormat, width, height, depth, border, data \? wasm.HEAPU8.subarray(data, data + imageSize) : new Uint8Array(imageSize));\n"
+    "    },\n"
+    "    moderngl_glCompressedTexSubImage2D: (target, level, x, y, width, height, format, imageSize, data) => {\n"
+    "      gl.compressedTexSubImage2D(target, level, x, y, width, height, format, wasm.HEAPU8.subarray(data, data + imageSize));\n"
+    "    },\n"
+    "    moderngl_glCompressedTexSubImage3D: (target, level, x, y, z, width, height, depth, format, imageSize, data) => {\n"
+    "      gl.compressedTexSubImage3D(target, level, x, y, z, width, height, depth, format, wasm.HEAPU8.subarray(data, data + imageSize));\n"
+    "    },\n"
     "    moderngl_glCopyBufferSubData: (readTarget, writeTarget, readOffset, writeOffset, size) => gl.copyBufferSubData(readTarget, writeTarget, readOffset, writeOffset, size),\n"
     "    moderngl_glCreateProgram: () => add(gl.createProgram()),\n"
     "    moderngl_glCreateShader: (type) => add(gl.createShader(type)),\n"
