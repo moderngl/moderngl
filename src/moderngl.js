@@ -8,7 +8,6 @@
   const objects = new Map();
   const ids = new WeakMap();
   const locations = new Map();
-  const strings = new Map();
   let nextId = 1;
   let packBuffer = 0;
   let unpackBuffer = 0;
@@ -199,16 +198,6 @@ precision highp usampler2DArray;`;
     moderngl_glGetProgramiv: (program, pname, params) => setIntegers(params, gl.getProgramParameter(get(program), pname)),
     moderngl_glGetShaderInfoLog: (shader, bufSize, length, log) => setString(log, bufSize, length, gl.getShaderInfoLog(get(shader))),
     moderngl_glGetShaderiv: (shader, pname, params) => setIntegers(params, gl.getShaderParameter(get(shader), pname)),
-    moderngl_glGetString: (name) => {
-      if (!strings.has(name)) {
-        const raw = encoder.encode(gl.getParameter(name));
-        const ptr = wasm._malloc(raw.length + 1);
-        wasm.HEAPU8.set(raw, ptr);
-        wasm.HEAPU8[ptr + raw.length] = 0;
-        strings.set(name, ptr);
-      }
-      return strings.get(name);
-    },
     moderngl_glGetUniformBlockIndex: (program, name) => gl.getUniformBlockIndex(get(program), getString(name)),
     moderngl_glGetUniformLocation: (program, name) => {
       const key = `${program}:${getString(name)}`;

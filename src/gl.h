@@ -883,7 +883,16 @@ extern void glGetProgramInfoLog(uint32_t program, int32_t buf_size, int32_t * le
 extern void glGetProgramiv(uint32_t program, uint32_t pname, int32_t * params) __asm__("moderngl_glGetProgramiv");
 extern void glGetShaderInfoLog(uint32_t shader, int32_t buf_size, int32_t * length, char * log) __asm__("moderngl_glGetShaderInfoLog");
 extern void glGetShaderiv(uint32_t shader, uint32_t pname, int32_t * params) __asm__("moderngl_glGetShaderiv");
-extern const uint8_t * glGetString(uint32_t name) __asm__("moderngl_glGetString");
+static const uint8_t * glGetString(uint32_t name) {
+    switch (name) {
+        case 0x1F00: return (const uint8_t *)"WebGL";
+        case 0x1F01: return (const uint8_t *)"WebGL";
+        case 0x1F02: return (const uint8_t *)"WebGL 2.0";
+        case 0x8B8C: return (const uint8_t *)"WebGL GLSL ES 3.00";
+    }
+    return (const uint8_t *)"";
+}
+
 extern uint32_t glGetUniformBlockIndex(uint32_t program, const char * name) __asm__("moderngl_glGetUniformBlockIndex");
 extern int32_t glGetUniformLocation(uint32_t program, const char * name) __asm__("moderngl_glGetUniformLocation");
 extern void glGetUniformfv(uint32_t program, int32_t location, float * params) __asm__("moderngl_glGetUniformfv");
@@ -983,7 +992,6 @@ static const char webgl_js[] =
     "  const objects = new Map();\n"
     "  const ids = new WeakMap();\n"
     "  const locations = new Map();\n"
-    "  const strings = new Map();\n"
     "  let nextId = 1;\n"
     "  let packBuffer = 0;\n"
     "  let unpackBuffer = 0;\n"
@@ -1174,16 +1182,6 @@ static const char webgl_js[] =
     "    moderngl_glGetProgramiv: (program, pname, params) => setIntegers(params, gl.getProgramParameter(get(program), pname)),\n"
     "    moderngl_glGetShaderInfoLog: (shader, bufSize, length, log) => setString(log, bufSize, length, gl.getShaderInfoLog(get(shader))),\n"
     "    moderngl_glGetShaderiv: (shader, pname, params) => setIntegers(params, gl.getShaderParameter(get(shader), pname)),\n"
-    "    moderngl_glGetString: (name) => {\n"
-    "      if (!strings.has(name)) {\n"
-    "        const raw = encoder.encode(gl.getParameter(name));\n"
-    "        const ptr = wasm._malloc(raw.length + 1);\n"
-    "        wasm.HEAPU8.set(raw, ptr);\n"
-    "        wasm.HEAPU8[ptr + raw.length] = 0;\n"
-    "        strings.set(name, ptr);\n"
-    "      }\n"
-    "      return strings.get(name);\n"
-    "    },\n"
     "    moderngl_glGetUniformBlockIndex: (program, name) => gl.getUniformBlockIndex(get(program), getString(name)),\n"
     "    moderngl_glGetUniformLocation: (program, name) => {\n"
     "      const key = `${program}:${getString(name)}`;\n"
