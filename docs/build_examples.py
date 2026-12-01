@@ -5,6 +5,10 @@ import os
 import re
 import sys
 
+from pygments import highlight
+from pygments.formatters import HtmlFormatter
+from pygments.lexers import PythonLexer
+
 SITE_URL = 'https://moderngl.readthedocs.io/en/latest/'
 MODERNGL = 'moderngl==6.0.1b3'
 PGWEB = 'pgweb==0.9.2'
@@ -22,49 +26,44 @@ PAGE = '''<!DOCTYPE html>
     #stage {{ position: relative; aspect-ratio: 16 / 9; background: #000; }}
     canvas {{ position: absolute; inset: 0; margin: auto; max-width: 100%; max-height: 100%; }}
     #status {{ white-space: pre-wrap; font-family: monospace; }}
+    summary {{ cursor: pointer; color: #3ea2ff; margin: 8px 0; }}
+    .highlight pre {{ padding: 12px; overflow-x: auto; }}
   </style>
 </head>
 <body>
-  <p><a href="{root}examples.html">All examples</a> · <a href="{root}index.html">Docs</a> · <a href="{root}{path}">Source</a></p>
+  <p><a href="{root}examples.html">All examples</a> · <a href="{root}index.html">Docs</a></p>
   <h1>{title}</h1>
   <div id="stage"><canvas id="canvas" width="{width}" height="{height}"></canvas></div>
   <pre id="status">Loading Python...</pre>
-  <script type="application/json" id="config">{config}</script>
+  <details><summary>Source</summary>{source}</details>
   <script type="text/x-python" id="main">
 {main}</script>
   <script type="module">
     import {{ loadPyodide }} from 'https://cdn.jsdelivr.net/pyodide/v314.0.3/full/pyodide.mjs';
     const status = document.getElementById('status');
-    const config = JSON.parse(document.getElementById('config').textContent);
     try {{
       const pyodide = await loadPyodide();
-      status.textContent = `Loading ${{config.packages.length}} packages and ${{config.files.length}} files...`;
+      status.textContent = 'Loading packages...';
       await pyodide.loadPackage('micropip');
-      await pyodide.pyimport('micropip').install(config.packages);
-      for (const file of config.files) {{
-        const data = new Uint8Array(await (await fetch(new URL(file, config.site))).arrayBuffer());
+      await pyodide.pyimport('micropip').install({packages});
+      for (const file of {files}) {{
+        const data = new Uint8Array(await (await fetch('{site}' + file)).arrayBuffer());
         pyodide.FS.mkdirTree(file.split('/').slice(0, -1).join('/'));
         pyodide.FS.writeFile(file, data);
       }}
+
       const canvas = document.getElementById('canvas');
       eval(pyodide.pyimport('pgweb')._extern_js)(pyodide, canvas);
       const gl = canvas.getContext('webgl2', {{ alpha: true, depth: true, stencil: true, antialias: false }});
       pyodide._module.mergeLibSymbols(eval(pyodide.pyimport('moderngl')._extern_gl)(pyodide._module, gl));
+
+      pyodide.runPython(document.getElementById('main').textContent, {{ filename: '{path}' }});
+      const render = pyodide.globals.get('render');
       status.textContent = '';
-      pyodide.runPython(document.getElementById('main').textContent, {{ filename: config.path }});
-      const onFrame = pyodide.globals.get('on_frame');
-      const onExit = pyodide.globals.get('on_exit');
+
       const loop = () => {{
-        try {{
-          if (!pyodide.globals.get('running')) {{
-            onExit();
-            return;
-          }}
-          onFrame();
-          requestAnimationFrame(loop);
-        }} catch (error) {{
-          status.textContent = error.message;
-        }}
+        render();
+        requestAnimationFrame(loop);
       }};
       requestAnimationFrame(loop);
     }} catch (error) {{
@@ -97,28 +96,24 @@ def assigned_names(nodes):
     return sorted(names)
 
 
-def function(name, lines, nodes):
-    names = assigned_names(nodes)
-    head = [f'def {name}():\n'] + ([f'    global {", ".join(names)}\n'] if names else [])
-    body = [line if line.strip() else '\n' for line in lines] if nodes else ['    pass\n']
-    return head + body
-
-
 def transform(source):
     source = re.sub(r'^\s*pygame\.display\.gl_set_attribute\(.*\)\n', '', source, flags=re.M)
     source = re.sub(r'(pygame\.display\.set_mode\(\(\d+, \d+\)), flags=.*\)$', r'\1)', source, flags=re.M)
-    assert 'gl_set_attribute' not in source and 'pygame.OPENGL' not in source
+    source = re.sub(r'^running = True\n', '', source, flags=re.M)
+    source = re.sub(r'^( +)if event\.type == pygame\.QUIT:\n\1    running = False\n', '', source, flags=re.M)
+    source = re.sub(r'^( +)for event in pygame\.event\.get\(\):\n(?!\1    )\n?', '', source, flags=re.M)
     lines = source.splitlines(keepends=True)
     tree = ast.parse(source)
-    assert not {'on_frame', 'on_exit'} & {node.id for node in ast.walk(tree) if isinstance(node, ast.Name)}
+    assert 'render' not in {node.id for node in ast.walk(tree) if isinstance(node, ast.Name)}
     loop = next(node for node in tree.body if isinstance(node, ast.While) and ast.unparse(node.test) == 'running')
-    tail = [node for node in tree.body if node.lineno > loop.end_lineno]
-    tail_lines = ['    ' + line if line.strip() else '\n' for line in ''.join(lines[loop.end_lineno:]).strip('\n').splitlines(keepends=True)]
-    res = lines[:loop.lineno - 1] + ['\n\n']
-    res += function('on_frame', lines[loop.lineno:loop.end_lineno], loop.body)
-    res += ['\n\n'] + function('on_exit', tail_lines, tail)
-    res = ''.join(res).rstrip('\n') + '\n'
+    assert [ast.unparse(node) for node in tree.body if node.lineno > loop.end_lineno] == ['pygame.quit()']
+    names = assigned_names(loop.body)
+    res = ''.join(lines[:loop.lineno - 1]).rstrip('\n') + '\n\n\n'
+    res += 'def render():\n' + (f'    global {", ".join(names)}\n' if names else '')
+    res += ''.join(lines[loop.lineno:loop.end_lineno]).rstrip('\n') + '\n'
+    assert 'gl_set_attribute' not in res and 'pygame.OPENGL' not in res and 'running' not in res
     assert '</script' not in res
+    compile(res, '<main>', 'exec')
     return res
 
 
@@ -145,16 +140,18 @@ def build(site):
         source = open(os.path.join(site, path)).read()
         files, packages = dependencies(source)
         size = re.search(r'set_mode\(\((\d+), (\d+)\)', source)
-        root = '../' * path.count('/')
-        config = {'path': path, 'site': SITE_URL, 'packages': packages, 'files': files}
+        main = transform(source)
         page = PAGE.format(
             title=html.escape(path),
-            root=root,
+            root='../' * path.count('/'),
             path=path,
+            site=SITE_URL,
+            packages=json.dumps(packages),
+            files=json.dumps(files),
             width=size[1] if size else 1280,
             height=size[2] if size else 720,
-            config=json.dumps(config),
-            main=transform(source),
+            source=highlight(main, PythonLexer(), HtmlFormatter(noclasses=True, style='github-dark')),
+            main=main,
         )
         open(os.path.join(site, path[:-3] + '.html'), 'w').write(page)
 
