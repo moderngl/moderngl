@@ -2657,6 +2657,11 @@ static PyObject * VertexArray_meth_draw_indirect(VertexArray * self, PyObject * 
         return NULL;
     }
 
+    if (self->ctx->bound_vertex_array != self) {
+        PyErr_Format(PyExc_RuntimeError, "the vertex array is not bound, call vertex_array.use() first");
+        return NULL;
+    }
+
     if (!self->ctx->bound_program) {
         PyErr_Format(PyExc_RuntimeError, "no program is bound, call program.use() first");
         return NULL;
