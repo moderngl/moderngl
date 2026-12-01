@@ -556,7 +556,7 @@ Storage images are textures read and written with ``imageLoad``, ``imageStore`` 
     )
 
 - They are bound read and write with the format of the texture, the shader declares the same format, for example ``layout (rgba8) uniform image2D Output``.
-- A texture binds level 0 with all its layers, ``texture.storage_image(layer=None, level=0, face=None)`` picks a level, a layer or a face.
+- A texture binds level 0 with all its layers, ``texture.storage_image(layer=None, level=0)`` picks a level or a layer, cubemap faces are layers.
 - Multisampled and depth textures cannot be storage images.
 - Every image uniform needs a unit in ``storage_images`` and a matching resource, writes need ``ctx.memory_barrier()`` like storage buffers.
 
@@ -1077,13 +1077,13 @@ Texture
     Start reading pixels of a region, the whole level by default.
     Multisampled textures must be resolved with ``ctx.copy_texture()`` first.
 
-.. py:method:: Texture.attachment(*, layer=None, level=0, face=None) -> tuple
+.. py:method:: Texture.attachment(*, layer=None, level=0) -> tuple
 
     A single layer, face or level for ``ctx.framebuffer()``.
 
-.. py:method:: Texture.storage_image(*, layer=None, level=0, face=None) -> tuple
+.. py:method:: Texture.storage_image(*, layer=None, level=0) -> tuple
 
-    A level, layer or face for ``storage_images``, ``(texture, layer, level)``. No layer or face binds all layers.
+    A level, layer or face for ``storage_images``, ``(texture, layer, level)``. No layer binds all layers.
 
 .. py:method:: Texture.mipmaps()
 

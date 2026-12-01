@@ -69,7 +69,7 @@ Textures and samplers
 - Filtering, wrapping, anisotropy and depth compare live on samplers, not textures: sampler = ctx.sampler(texture, min_filter='nearest', mag_filter='nearest', wrap_x='clamp_to_edge', wrap_y='clamp_to_edge', anisotropy=8.0, compare_func='lequal'). texture.filter, repeat_x, repeat_y, swizzle and compare_func on textures are gone. Swizzle is not supported.
 - texture.use(location) becomes sampler.use(unit) for direct rendering, or Resources.
 - Multisampled textures cannot be sampled, resolve them with ctx.copy_texture(msaa, resolved).
-- texture.bind_to_image becomes a storage image, see Buffers. texture.storage_image(layer=, level=, face=) selects a single layer, level or cubemap face.
+- texture.bind_to_image becomes a storage image, see Buffers. texture.storage_image(layer=, level=) selects a single layer or level, cubemap faces are layers.
 
 Resources
 - A Resources object binds samplers to units, uniform and storage buffers to bindings and storage images to image units: resources = ctx.resources(samplers={0: sampler}, uniform_buffers={0: camera_buffer}). resources.use() binds them for direct rendering, pipelines take resources=.
@@ -77,7 +77,7 @@ Resources
 - This replaces ctx.scope.
 
 Framebuffers
-- ctx.framebuffer(color_attachments=[a, b], depth_attachment=d) becomes ctx.framebuffer([a, b, d]), depth last. Layers and levels attach with texture.attachment(layer=..., level=..., face=...).
+- ctx.framebuffer(color_attachments=[a, b], depth_attachment=d) becomes ctx.framebuffer([a, b, d]), depth last. Layers and levels attach with texture.attachment(layer=..., level=...).
 - fbo.clear(r, g, b, a, depth=1.0) becomes framebuffer.clear_color = (r, g, b, a), framebuffer.clear_depth = 1.0, framebuffer.clear(). With several color attachments clear_color is a tuple of values. framebuffer.clear([0]) clears selected attachments.
 - ctx.clear(...) becomes ctx.screen.clear_color = ... then ctx.screen.clear(), but usually you clear your own framebuffer and present.
 - fbo.use() stays and applies framebuffer.viewport and framebuffer.scissor. fbo.scissor = (x, y, w, h) stays, None disables it. ctx.scissor becomes ctx.bound_framebuffer.scissor. Clears and copies ignore the scissor. color_mask is not wrapped, call OpenGL directly and restore.

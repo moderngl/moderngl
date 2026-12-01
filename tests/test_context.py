@@ -895,17 +895,15 @@ def test_attachment(ctx):
     assert texture.attachment() == (texture, 0, 0)
     assert texture.attachment(level=2) == (texture, 0, 2)
     cubemap = ctx.texture((4, 4), cubemap=True)
-    assert cubemap.attachment(face=5) == (cubemap, 5, 0)
+    assert cubemap.attachment(layer=5) == (cubemap, 5, 0)
     array = ctx.texture((4, 4), array=3)
     assert array.attachment(layer=2) == (array, 2, 0)
-    with pytest.raises(TypeError):
-        cubemap.attachment(layer=1)
     with pytest.raises(TypeError):
         array.attachment(face=1)
     with pytest.raises(TypeError):
         texture.attachment(layer=1)
     with pytest.raises(ValueError):
-        cubemap.attachment(face=6)
+        cubemap.attachment(layer=6)
     with pytest.raises(ValueError):
         texture.attachment(level=3)
 
@@ -998,7 +996,7 @@ def test_clear_color_errors(ctx):
 
 def test_framebuffer_faces_levels(ctx):
     cubemap = ctx.texture((4, 4), 'rgba8unorm', cubemap=True)
-    fbo = ctx.framebuffer([cubemap.attachment(face=3)])
+    fbo = ctx.framebuffer([cubemap.attachment(layer=3)])
     assert fbo.attachments == ((cubemap, 3, 0),)
     fbo.clear_color = (0.0, 1.0, 0.0, 1.0)
     fbo.clear()
@@ -2444,7 +2442,7 @@ def test_storage_images_errors(ctx):
     output = ctx.texture((4, 4), 'rgba8unorm')
     counters = ctx.texture((4, 4), 'r32uint', array=2)
     cube = ctx.texture((4, 4), 'rgba8unorm', cubemap=True)
-    assert cube.storage_image(face=3) == (cube, 3, 0)
+    assert cube.storage_image(layer=3) == (cube, 3, 0)
     with pytest.raises(TypeError, match='only array textures'):
         output.storage_image(layer=0)
     with pytest.raises(ValueError, match='invalid layer'):

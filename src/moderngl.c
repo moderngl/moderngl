@@ -2348,42 +2348,29 @@ static int parse_storage_image(Context * ctx, PyObject * obj, StorageImageSlot *
 }
 
 static PyObject * Texture_meth_storage_image(Texture * self, PyObject * args, PyObject * kwargs) {
-    static char * keywords[] = {"layer", "level", "face", NULL};
+    static char * keywords[] = {"layer", "level", NULL};
 
     PyObject * layer_arg = Py_None;
     int32_t level = 0;
-    PyObject * face_arg = Py_None;
 
-    if (!PyArg_ParseTupleAndKeywords(args, kwargs, "|$OiO", keywords, &layer_arg, &level, &face_arg)) {
+    if (!PyArg_ParseTupleAndKeywords(args, kwargs, "|$Oi", keywords, &layer_arg, &level)) {
         return NULL;
     }
 
-    if (self->cubemap && layer_arg != Py_None) {
-        PyErr_Format(PyExc_TypeError, "cubemaps take a face, not a layer");
+    if (!self->array && !self->cubemap && layer_arg != Py_None) {
+        PyErr_Format(PyExc_TypeError, "only array textures and cubemaps take a layer");
         return NULL;
     }
 
-    if (!self->cubemap && face_arg != Py_None) {
-        PyErr_Format(PyExc_TypeError, "only cubemaps take a face");
+    if (layer_arg != Py_None && !PyLong_CheckExact(layer_arg)) {
+        PyErr_Format(PyExc_TypeError, "the layer must be an int");
         return NULL;
     }
 
-    if (!self->array && layer_arg != Py_None) {
-        PyErr_Format(PyExc_TypeError, "only array textures take a layer");
-        return NULL;
-    }
+    int32_t layer = layer_arg != Py_None ? (int32_t)PyLong_AsLong(layer_arg) : -1;
 
-    PyObject * index_arg = self->cubemap ? face_arg : layer_arg;
-
-    if (index_arg != Py_None && !PyLong_CheckExact(index_arg)) {
-        PyErr_Format(PyExc_TypeError, "the layer and face must be ints");
-        return NULL;
-    }
-
-    int32_t layer = index_arg != Py_None ? (int32_t)PyLong_AsLong(index_arg) : -1;
-
-    if (layer >= self->layer_count || (index_arg != Py_None && layer < 0)) {
-        PyErr_Format(PyExc_ValueError, self->cubemap ? "invalid face" : "invalid layer");
+    if (layer >= self->layer_count || (layer_arg != Py_None && layer < 0)) {
+        PyErr_Format(PyExc_ValueError, "invalid layer");
         return NULL;
     }
 
@@ -2396,42 +2383,29 @@ static PyObject * Texture_meth_storage_image(Texture * self, PyObject * args, Py
 }
 
 static PyObject * Texture_meth_attachment(Texture * self, PyObject * args, PyObject * kwargs) {
-    static char * keywords[] = {"layer", "level", "face", NULL};
+    static char * keywords[] = {"layer", "level", NULL};
 
     PyObject * layer_arg = Py_None;
     int32_t level = 0;
-    PyObject * face_arg = Py_None;
 
-    if (!PyArg_ParseTupleAndKeywords(args, kwargs, "|$OiO", keywords, &layer_arg, &level, &face_arg)) {
+    if (!PyArg_ParseTupleAndKeywords(args, kwargs, "|$Oi", keywords, &layer_arg, &level)) {
         return NULL;
     }
 
-    if (self->cubemap && layer_arg != Py_None) {
-        PyErr_Format(PyExc_TypeError, "cubemaps take a face, not a layer");
+    if (!self->array && !self->cubemap && layer_arg != Py_None) {
+        PyErr_Format(PyExc_TypeError, "only array textures and cubemaps take a layer");
         return NULL;
     }
 
-    if (!self->cubemap && face_arg != Py_None) {
-        PyErr_Format(PyExc_TypeError, "only cubemaps take a face");
+    if (layer_arg != Py_None && !PyLong_CheckExact(layer_arg)) {
+        PyErr_Format(PyExc_TypeError, "the layer must be an int");
         return NULL;
     }
 
-    if (!self->array && layer_arg != Py_None) {
-        PyErr_Format(PyExc_TypeError, "only array textures take a layer");
-        return NULL;
-    }
-
-    PyObject * index_arg = self->cubemap ? face_arg : layer_arg;
-
-    if (index_arg != Py_None && !PyLong_CheckExact(index_arg)) {
-        PyErr_Format(PyExc_TypeError, "the layer and face must be ints");
-        return NULL;
-    }
-
-    int32_t layer = index_arg != Py_None ? (int32_t)PyLong_AsLong(index_arg) : 0;
+    int32_t layer = layer_arg != Py_None ? (int32_t)PyLong_AsLong(layer_arg) : 0;
 
     if (layer < 0 || layer >= self->layer_count) {
-        PyErr_Format(PyExc_ValueError, self->cubemap ? "invalid face" : "invalid layer");
+        PyErr_Format(PyExc_ValueError, "invalid layer");
         return NULL;
     }
 
