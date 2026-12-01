@@ -6,7 +6,7 @@ import re
 import sys
 
 SITE_URL = 'https://moderngl.readthedocs.io/en/latest/'
-MODERNGL = 'moderngl==6.0.1b2'
+MODERNGL = 'moderngl==6.0.1b3'
 PGWEB = 'pgweb==0.9.2'
 PYGLM = SITE_URL + 'pyglm-2.8.3-cp314-cp314-pyemscripten_2026_0_wasm32.whl'
 
