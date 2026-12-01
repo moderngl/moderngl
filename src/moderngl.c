@@ -1649,7 +1649,10 @@ static void upload_uniform(UniformBinding * b, void * ptr) {
 }
 
 static int flatten(PyObject * obj, PyObject * res) {
-    if (PyLong_Check(obj) || PyFloat_Check(obj)) {
+    if (PyUnicode_Check(obj) || PyBytes_Check(obj)) {
+        return 0;
+    }
+    if (!PySequence_Check(obj)) {
         return !PyList_Append(res, obj);
     }
     PyObject * seq = PySequence_Fast(obj, "");
