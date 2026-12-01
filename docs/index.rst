@@ -829,11 +829,13 @@ Context
     ``levels=0`` allocates the full mipmap chain.
     ``multisampled=True`` makes a 4 sample render target, an OpenGL renderbuffer.
 
-.. py:method:: Context.sampler(texture, *, min_filter=None, mag_filter='linear', wrap_x='repeat', wrap_y='repeat', wrap_z='repeat', min_lod=-1000.0, max_lod=1000.0, lod_bias=0.0, compare_func=None, anisotropy=1.0) -> Sampler
+.. py:method:: Context.sampler(texture, *, min_filter=None, mag_filter=None, wrap_x='repeat', wrap_y='repeat', wrap_z='repeat', min_lod=-1000.0, max_lod=1000.0, lod_bias=0.0, compare_func=None, anisotropy=1.0) -> Sampler
 
     Create a sampler for a texture.
-    ``min_filter`` defaults to ``linear_mipmap_linear`` for mipmapped textures and ``linear`` otherwise.
+    ``min_filter`` defaults to ``linear_mipmap_linear`` for mipmapped textures and ``linear`` otherwise, ``mag_filter`` to ``linear``.
+    Integer textures and depth textures without ``compare_func`` default to ``nearest`` and ``nearest_mipmap_nearest``, linear filtering makes them incomplete.
     ``compare_func`` enables depth comparison for shadow samplers.
+    ``lod_bias`` is ignored in the browser, WebGL2 has no sampler LOD bias.
     ``anisotropy`` is clamped between 1.0 and ``ctx.info['max_anisotropy']``, which is 1.0 without anisotropic filtering support.
 
 .. py:method:: Context.resources(*bases, samplers=None, uniform_buffers=None, storage_buffers=None, storage_images=None) -> Resources
@@ -1272,7 +1274,7 @@ Framebuffer
 .. py:attribute:: Framebuffer.clear_color
     :type: tuple
 
-    One value per color attachment as a tuple, or a single value when there is one attachment. A value has as many components as the format: a number for ``r`` formats, a tuple otherwise. Float and normalized formats take floats, int and uint formats take ints. Defaults to zeros.
+    One value per color attachment as a tuple, or a single value when there is one attachment. A value has as many components as the format: a number for ``r`` formats, a tuple otherwise. Float and normalized formats take floats, int and uint formats take ints. Defaults to zeros. ``None`` without color attachments, setting it then raises.
 
 .. py:attribute:: Framebuffer.clear_depth
     :type: float

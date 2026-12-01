@@ -305,7 +305,7 @@ class Context:
         texture: Texture,
         *,
         min_filter: Filter | None = None,
-        mag_filter: Literal['nearest', 'linear'] = 'linear',
+        mag_filter: Literal['nearest', 'linear'] | None = None,
         wrap_x: Wrap = 'repeat',
         wrap_y: Wrap = 'repeat',
         wrap_z: Wrap = 'repeat',

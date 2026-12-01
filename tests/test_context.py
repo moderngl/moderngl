@@ -968,6 +968,12 @@ def test_clear_color_errors(ctx):
     assert fbo.clear_color == ((0.0, 0.0, 0.0, 0.0), 0)
     with pytest.raises(ValueError):
         fbo.clear_color = ((1.0, 1.0, 1.0, 1.0),)
+    shadow = ctx.framebuffer([ctx.texture((4, 4), 'depth24plus')])
+    assert shadow.clear_color is None
+    with pytest.raises(TypeError, match='no color'):
+        shadow.clear_color = (1.0, 0.0, 0.0, 1.0)
+    with pytest.raises(TypeError, match='no color'):
+        shadow.clear_color = None
     with pytest.raises(ValueError):
         fbo.clear_color = ((1.0, 1.0, 1.0), 0)
     with pytest.raises(TypeError):
@@ -1405,6 +1411,30 @@ def test_sampler(ctx):
     program.use()
     empty(ctx).render(vertices=3)
     assert color.read().wait() == bytes([0, 0, 255, 255])
+
+
+def test_sampler_integer_default_filter(ctx):
+    ctx.shaders['usample.frag'] = '''
+        #version 330 core
+        uniform usampler2D Texture;
+        layout (location = 0) out uvec4 out_color;
+        void main() {
+            out_color = texture(Texture, vec2(0.5));
+        }
+    '''
+    texture = ctx.texture((1, 1), 'r32uint', struct.pack('I', 7))
+    color = ctx.texture((1, 1), 'r32uint')
+    pipeline = ctx.pipeline(
+        'fullscreen.vert',
+        'usample.frag',
+        samplers={'Texture': 0},
+        vertex_array=ctx.empty_vertex_array,
+        framebuffer=ctx.framebuffer([color]),
+        resources=ctx.resources(samplers={0: ctx.sampler(texture)}),
+        vertices=3,
+    )
+    pipeline.run()
+    assert color.read().wait() == struct.pack('I', 7)
 
 
 def test_sampler_errors(ctx):

@@ -241,11 +241,15 @@ precision highp usampler2DArray;`;
       gl.readPixels(x, y, width, height, format, type, heap, pixels >> shift);
     },
     moderngl_glRenderbufferStorageMultisample: (target, samples, internalFormat, width, height) => gl.renderbufferStorageMultisample(target, samples, internalFormat, width, height),
-    moderngl_glSamplerParameterf: (sampler, pname, param) => gl.samplerParameterf(get(sampler), pname, param),
+    moderngl_glSamplerParameterf: (sampler, pname, param) => {
+      if (pname !== 0x8501) {
+        gl.samplerParameterf(get(sampler), pname, param);
+      }
+    },
     moderngl_glSamplerParameteri: (sampler, pname, param) => gl.samplerParameteri(get(sampler), pname, param),
     moderngl_glScissor: (x, y, width, height) => gl.scissor(x, y, width, height),
     moderngl_glShaderSource: (shader, count, string, length) => {
-      const source = getString(wasm.HEAPU32[string >> 2]).replace(/^\s*#version 330 core/, shaderHeader);
+      const source = getString(wasm.HEAPU32[string >> 2]).replace(/^\s*#version\s+330(\s+core)?\b/, shaderHeader);
       gl.shaderSource(get(shader), source);
     },
     moderngl_glStencilFunc: (func, ref, mask) => gl.stencilFunc(func, ref, mask),

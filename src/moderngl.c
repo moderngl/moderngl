@@ -1689,7 +1689,7 @@ static int pack_uniform(UniformBinding * b, PyObject * name, PyObject * value, c
     }
 
     PyObject * values = PyList_New(0);
-    if (PyUnicode_Check(value) || !flatten(value, values)) {
+    if (!flatten(value, values)) {
         Py_DECREF(values);
         PyErr_Clear();
         PyErr_Format(PyExc_TypeError, "uniform \"%U\" must be a number or a nested sequence of numbers", name);
@@ -2804,7 +2804,8 @@ static PyObject * Framebuffer_get_clear_color(Framebuffer * self, void * closure
 
 static int Framebuffer_set_clear_color(Framebuffer * self, PyObject * value, void * closure) {
     if (self->color_count == 0) {
-        return 0;
+        PyErr_Format(PyExc_TypeError, "the framebuffer has no color attachments");
+        return -1;
     }
 
     ClearValue clear_colors[MAX_ATTACHMENTS] = {0};
@@ -3461,7 +3462,7 @@ static Sampler * Context_meth_sampler(Context * self, PyObject * args, PyObject 
 
     Texture * texture = NULL;
     const char * min_filter_arg = NULL;
-    const char * mag_filter_arg = "linear";
+    const char * mag_filter_arg = NULL;
     const char * wrap_x_arg = "repeat";
     const char * wrap_y_arg = "repeat";
     const char * wrap_z_arg = "repeat";
@@ -3472,7 +3473,7 @@ static Sampler * Context_meth_sampler(Context * self, PyObject * args, PyObject 
     float anisotropy = 1.0f;
 
     int args_ok = PyArg_ParseTupleAndKeywords(
-        args, kwargs, "O!|$zssssfffzf", keywords,
+        args, kwargs, "O!|$zzsssfffzf", keywords,
         self->module_state->Texture_type, &texture,
         &min_filter_arg, &mag_filter_arg, &wrap_x_arg, &wrap_y_arg, &wrap_z_arg,
         &min_lod, &max_lod, &lod_bias, &compare_func_arg, &anisotropy
@@ -3487,8 +3488,12 @@ static Sampler * Context_meth_sampler(Context * self, PyObject * args, PyObject 
         return NULL;
     }
 
+    int nearest = texture->fmt->clear_type == 'i' || texture->fmt->clear_type == 'u' || (!texture->fmt->color && !compare_func_arg);
     if (!min_filter_arg) {
-        min_filter_arg = texture->level_count > 1 ? "linear_mipmap_linear" : "linear";
+        min_filter_arg = nearest ? (texture->level_count > 1 ? "nearest_mipmap_nearest" : "nearest") : (texture->level_count > 1 ? "linear_mipmap_linear" : "linear");
+    }
+    if (!mag_filter_arg) {
+        mag_filter_arg = nearest ? "nearest" : "linear";
     }
 
     uint32_t min_filter = 0;
@@ -3828,11 +3833,11 @@ static VertexArray * Context_meth_vertex_array(Context * self, PyObject * args, 
             return NULL;
         }
 
-        int parsed = PyTuple_Check(item) && PyArg_ParseTuple(
+        int attribute_ok = PyTuple_Check(item) && PyArg_ParseTuple(
             item, "O!isiii", self->module_state->Buffer_type,
             &a->buffer, &a->location, &format, &a->offset, &a->stride, &a->divisor
         );
-        if (!parsed) {
+        if (!attribute_ok) {
             PyErr_Clear();
             PyErr_Format(PyExc_TypeError, "attribute %d must be a (buffer, location, format, offset, stride, divisor) tuple", i);
             Py_DECREF(attributes);
@@ -5552,9 +5557,9 @@ static PyObject * Context_meth_reset_state(Context * self, PyObject * args) {
     glBlendFuncSeparate(GL_ONE, GL_ZERO, GL_ONE, GL_ZERO);
     glBlendEquationSeparate(GL_FUNC_ADD, GL_FUNC_ADD);
     glDisable(GL_STENCIL_TEST);
-    glStencilFunc(GL_ALWAYS, 0, 0xFFFFFFFF);
+    glStencilFunc(GL_ALWAYS, 0, 0xFF);
     glStencilOp(GL_KEEP, GL_KEEP, GL_KEEP);
-    glStencilMask(0xFFFFFFFF);
+    glStencilMask(0xFF);
     glEnable(GL_PRIMITIVE_RESTART);
     glPrimitiveRestartIndex(0xFFFFFFFF);
     glEnable(GL_PROGRAM_POINT_SIZE);
@@ -5587,6 +5592,10 @@ static PyObject * Context_meth_reset_state(Context * self, PyObject * args) {
 
     for (int32_t i = 0; i < self->max_uniform_buffers; ++i) {
         glBindBufferBase(GL_UNIFORM_BUFFER, i, 0);
+    }
+
+    for (int32_t i = 0; i < self->max_storage_buffers; ++i) {
+        glBindBufferBase(GL_SHADER_STORAGE_BUFFER, i, 0);
     }
 
     for (int32_t i = 0; i < self->max_samplers; ++i) {
