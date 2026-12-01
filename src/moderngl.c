@@ -1253,6 +1253,9 @@ static Framebuffer * new_framebuffer(
     Context * ctx, uint32_t framebuffer, PyObject * attachments, int32_t width, int32_t height, int8_t multisampled
 ) {
     Framebuffer * res = PyObject_New(Framebuffer, ctx->module_state->Framebuffer_type);
+    if (!res) {
+        return NULL;
+    }
     res->ctx = (Context *)Py_NewRef(ctx);
     res->attachments = attachments;
     res->size = Py_BuildValue("(ii)", width, height);
@@ -1779,6 +1782,9 @@ static int get_binding(PyObject * bindings, const char * name, int32_t limit, in
 
 static ReadRequest * new_read_request(Context * ctx, uint32_t buffer, int32_t size) {
     ReadRequest * res = PyObject_New(ReadRequest, ctx->module_state->ReadRequest_type);
+    if (!res) {
+        return NULL;
+    }
     res->ctx = (Context *)Py_NewRef(ctx);
     res->data = NULL;
     res->sync = glFenceSync(GL_SYNC_GPU_COMMANDS_COMPLETE, 0);
@@ -1798,6 +1804,9 @@ static int direct_read(void) {
 
 static ReadRequest * finished_read_request(Context * ctx, PyObject * data) {
     ReadRequest * res = PyObject_New(ReadRequest, ctx->module_state->ReadRequest_type);
+    if (!res) {
+        return NULL;
+    }
     res->ctx = (Context *)Py_NewRef(ctx);
     res->data = data;
     res->sync = NULL;
@@ -3246,6 +3255,9 @@ static Buffer * Context_meth_buffer(Context * self, PyObject * args, PyObject * 
     }
 
     Buffer * res = PyObject_New(Buffer, self->module_state->Buffer_type);
+    if (!res) {
+        return NULL;
+    }
     res->gc_prev = NULL;
     res->gc_next = NULL;
     res->ctx = (Context *)Py_NewRef(self);
@@ -3391,6 +3403,9 @@ static Texture * Context_meth_texture(Context * self, PyObject * args, PyObject 
     }
 
     Texture * res = PyObject_New(Texture, self->module_state->Texture_type);
+    if (!res) {
+        return NULL;
+    }
     res->gc_prev = NULL;
     res->gc_next = NULL;
     res->ctx = (Context *)Py_NewRef(self);
@@ -3520,6 +3535,9 @@ static Sampler * Context_meth_sampler(Context * self, PyObject * args, PyObject 
     }
 
     Sampler * res = PyObject_New(Sampler, self->module_state->Sampler_type);
+    if (!res) {
+        return NULL;
+    }
     res->gc_prev = NULL;
     res->gc_next = NULL;
     res->ctx = (Context *)Py_NewRef(self);
@@ -3693,6 +3711,9 @@ static Resources * Context_meth_resources(Context * self, PyObject * args, PyObj
     }
 
     Resources * res = PyObject_New(Resources, self->module_state->Resources_type);
+    if (!res) {
+        return NULL;
+    }
     res->ctx = (Context *)Py_NewRef(self);
     res->sampler_count = 0;
     res->uniform_buffer_count = 0;
@@ -3893,6 +3914,9 @@ static VertexArray * Context_meth_vertex_array(Context * self, PyObject * args, 
 
 
     VertexArray * res = PyObject_New(VertexArray, self->module_state->VertexArray_type);
+    if (!res) {
+        return NULL;
+    }
     res->gc_prev = NULL;
     res->gc_next = NULL;
     res->ctx = (Context *)Py_NewRef(self);
@@ -3919,6 +3943,9 @@ static Program * create_program(
     int32_t uniform_count = declared ? (int32_t)PyDict_Size(declared) : 0;
 
     UniformBinding * bindings = (UniformBinding *)PyMem_Malloc(sizeof(UniformBinding) * (uniform_count + 1));
+    if (!bindings) {
+        return (void *)PyErr_NoMemory();
+    }
     PyObject * uniform_index = PyDict_New();
 
     PyObject * key = NULL;
@@ -4099,6 +4126,9 @@ static Program * create_program(
     }
 
     Program * res = PyObject_New(Program, self->module_state->Program_type);
+    if (!res) {
+        return NULL;
+    }
     res->gc_prev = NULL;
     res->gc_next = NULL;
     res->ctx = (Context *)Py_NewRef(self);
@@ -4293,6 +4323,9 @@ static Framebuffer * Context_meth_framebuffer(Context * self, PyObject * args, P
     glBindFramebuffer(GL_FRAMEBUFFER, framebuffer);
 
     Framebuffer * res = new_framebuffer(self, framebuffer, attachments, width, height, multisampled);
+    if (!res) {
+        return NULL;
+    }
 
     uint32_t draw_buffers[MAX_ATTACHMENTS] = {0};
 
@@ -4451,12 +4484,20 @@ static Program * build_program(
 static int32_t alloc_uniform_data(Program * program, int32_t ** uniform_offsets, char ** uniform_data) {
     int32_t uniform_count = (int32_t)PyDict_Size(program->uniform_index);
     *uniform_offsets = (int32_t *)PyMem_Malloc(sizeof(int32_t) * (uniform_count + 1));
+    if (!*uniform_offsets) {
+        PyErr_NoMemory();
+        return -1;
+    }
     int32_t data_size = 0;
     for (int32_t i = 0; i < uniform_count; ++i) {
         (*uniform_offsets)[i] = data_size;
         data_size += program->uniform_bindings[i].values * 4;
     }
     *uniform_data = (char *)PyMem_Malloc(data_size + 1);
+    if (!*uniform_data) {
+        PyErr_NoMemory();
+        return -1;
+    }
     memset(*uniform_data, 0, data_size + 1);
     return uniform_count;
 }
@@ -4465,8 +4506,14 @@ static Pipeline * new_pipeline(Context * self, Program * program, PyObject * res
     int32_t * uniform_offsets = NULL;
     char * uniform_data = NULL;
     int32_t uniform_count = alloc_uniform_data(program, &uniform_offsets, &uniform_data);
+    if (uniform_count < 0) {
+        return NULL;
+    }
 
     Pipeline * res = PyObject_New(Pipeline, self->module_state->Pipeline_type);
+    if (!res) {
+        return NULL;
+    }
     res->gc_prev = NULL;
     res->gc_next = NULL;
     res->ctx = (Context *)Py_NewRef(self);
@@ -4499,8 +4546,14 @@ static ComputeShader * new_compute_shader(Context * self, Program * program, PyO
     int32_t * uniform_offsets = NULL;
     char * uniform_data = NULL;
     int32_t uniform_count = alloc_uniform_data(program, &uniform_offsets, &uniform_data);
+    if (uniform_count < 0) {
+        return NULL;
+    }
 
     ComputeShader * res = PyObject_New(ComputeShader, self->module_state->ComputeShader_type);
+    if (!res) {
+        return NULL;
+    }
     res->gc_prev = NULL;
     res->gc_next = NULL;
     res->ctx = (Context *)Py_NewRef(self);
@@ -4560,6 +4613,9 @@ static ComputeShader * Context_meth_compute(Context * self, PyObject * args, PyO
     }
 
     ComputeShader * res = new_compute_shader(self, program, resources);
+    if (!res) {
+        return NULL;
+    }
 
     if (group_count && ComputeShader_set_group_count(res, group_count, NULL)) {
         release_shared_program(self, program);
@@ -4697,6 +4753,9 @@ static Pipeline * Context_meth_pipeline(Context * self, PyObject * args, PyObjec
     }
 
     Pipeline * res = new_pipeline(self, program, resources);
+    if (!res) {
+        return NULL;
+    }
     res->vertex_array = (VertexArray *)Py_NewRef(vertex_array);
     res->framebuffer = (Framebuffer *)Py_NewRef(framebuffer);
     res->vertices = vertices;
@@ -4806,6 +4865,9 @@ static Pipeline * Pipeline_meth_variant(Pipeline * self, PyObject * args, PyObje
     }
 
     Pipeline * res = new_pipeline(ctx, (Program *)Py_NewRef(self->program), resources);
+    if (!res) {
+        return NULL;
+    }
     res->vertex_array = (VertexArray *)Py_NewRef(vertex_array);
     res->framebuffer = (Framebuffer *)Py_NewRef(framebuffer);
     res->vertices = vertex_array->vertices;
@@ -4850,6 +4912,9 @@ static ComputeShader * ComputeShader_meth_variant(ComputeShader * self, PyObject
     }
 
     ComputeShader * res = new_compute_shader(ctx, (Program *)Py_NewRef(self->program), resources);
+    if (!res) {
+        return NULL;
+    }
     memcpy(res->group_count, self->group_count, sizeof(res->group_count));
     track_object(ctx, (GCHeader *)res);
     return res;
@@ -4888,6 +4953,9 @@ static Buffer * Context_meth_external_buffer(Context * self, PyObject * args, Py
     }
 
     Buffer * res = PyObject_New(Buffer, self->module_state->Buffer_type);
+    if (!res) {
+        return NULL;
+    }
     res->gc_prev = NULL;
     res->gc_next = NULL;
     res->ctx = (Context *)Py_NewRef(self);
@@ -4939,6 +5007,9 @@ static Texture * Context_meth_external_texture(Context * self, PyObject * args, 
     }
 
     Texture * res = PyObject_New(Texture, self->module_state->Texture_type);
+    if (!res) {
+        return NULL;
+    }
     res->gc_prev = NULL;
     res->gc_next = NULL;
     res->ctx = (Context *)Py_NewRef(self);
@@ -5018,6 +5089,9 @@ static Framebuffer * create_external_framebuffer(
 
     PyObject * attachments = PyTuple_New(0);
     Framebuffer * res = new_framebuffer(self, framebuffer, attachments, width, height, multisampled);
+    if (!res) {
+        return NULL;
+    }
 
     for (int32_t i = 0; i < count; ++i) {
         add_slot(res, slot_formats[i]);
@@ -6218,6 +6292,9 @@ static Context * create_context(PyObject * self) {
         PyErr_Format(PyExc_RuntimeError, "the context is already created");
     } else {
         res = PyObject_New(Context, module_state->Context_type);
+        if (!res) {
+            return NULL;
+        }
         res->gc_prev = (GCHeader *)res;
         res->gc_next = (GCHeader *)res;
         res->module_state = module_state;
@@ -6448,6 +6525,9 @@ static PyObject * meth_headless_context(PyObject * self, PyObject * args) {
     }
 
     HeadlessContext * res = PyObject_New(HeadlessContext, module_state->HeadlessContext_type);
+    if (!res) {
+        return NULL;
+    }
     res->module_state = module_state;
     memcpy(res->handles, handles, sizeof(handles));
     return (PyObject *)res;
