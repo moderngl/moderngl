@@ -7238,10 +7238,6 @@ static void Framebuffer_dealloc(Framebuffer * self) {
 
 static void ReadRequest_dealloc(ReadRequest * self) {
     PyTypeObject * type = Py_TYPE(self);
-    if (self->sync) {
-        glDeleteBuffers(1, &self->buffer);
-        glDeleteSync(self->sync);
-    }
     Py_XDECREF(self->data);
     Py_DECREF(self->ctx);
     PyObject_Del(self);
