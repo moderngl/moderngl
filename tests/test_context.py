@@ -2353,6 +2353,9 @@ def test_draw_indirect(ctx):
     indexed.use()
     indexed.draw_indirect(ctx.buffer(struct.pack('5I', 6, 1, 0, 6, 0)))
     assert color.read().wait() == bytes([0, 0, 0, 0, 255, 0, 0, 255])
+    with pytest.raises(RuntimeError, match='not bound'):
+        vao.draw_indirect(commands)
+    vao.use()
     with pytest.raises(ValueError, match='do not fit'):
         vao.draw_indirect(commands, 3)
     with pytest.raises(TypeError):
@@ -2759,12 +2762,16 @@ def test_pipeline_variant(ctx):
     assert color_b.read().wait() == b'\x00\x00\xff\xff' * 4
     same = dict(vertex_array=ctx.empty_vertex_array, framebuffer=fbo_b, resources=base.resources)
     base.instances = 2
-    assert base.variant(**same).instances == 2
+    inherited = base.variant(**same)
+    assert inherited.instances == 2
+    ctx.release(inherited)
     base.instances = 1
     custom = base.variant(**same, vertices=6, instances=2, first=1, mode='lines', viewport=(0, 0, 1, 1), scissor=(0, 0, 1, 1))
     assert (custom.vertices, custom.instances, custom.first) == (6, 2, 1)
     assert custom.viewport == (0, 0, 1, 1) and custom.scissor == (0, 0, 1, 1)
-    assert base.variant(**same, viewport=None).viewport is None
+    full = base.variant(**same, viewport=None)
+    assert full.viewport is None
+    ctx.release(full)
     with pytest.raises(ValueError, match='negative'):
         base.variant(**same, instances=-1)
     with pytest.raises(ValueError, match='mode'):
