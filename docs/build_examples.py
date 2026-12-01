@@ -1,6 +1,5 @@
 import ast
 import html
-import json
 import os
 import re
 import sys
@@ -45,33 +44,40 @@ PAGE = '''<!DOCTYPE html>
       const pyodide = await loadPyodide();
       status.textContent = 'Loading packages...';
       await pyodide.loadPackage('micropip');
-      await pyodide.pyimport('micropip').install({packages});
-      for (const file of {files}) {{
-        const data = new Uint8Array(await (await fetch('{site}' + file)).arrayBuffer());
-        pyodide.FS.mkdirTree(file.split('/').slice(0, -1).join('/'));
-        pyodide.FS.writeFile(file, data);
-      }}
-
-      const canvas = document.getElementById('canvas');
-      eval(pyodide.pyimport('pgweb')._extern_js)(pyodide, canvas);
-      const gl = canvas.getContext('webgl2', {{ alpha: true, depth: true, stencil: true, antialias: false }});
-      pyodide._module.mergeLibSymbols(eval(pyodide.pyimport('moderngl')._extern_gl)(pyodide._module, gl));
-
-      pyodide.runPython(document.getElementById('main').textContent, {{ filename: '{path}' }});
-      const render = pyodide.globals.get('render');
+      await pyodide.runPythonAsync(document.getElementById('main').textContent, {{ filename: '{path}' }});
       status.textContent = '';
-
-      const loop = () => {{
-        render();
-        requestAnimationFrame(loop);
-      }};
-      requestAnimationFrame(loop);
     }} catch (error) {{
       status.textContent = error.message;
     }}
   </script>
 </body>
 </html>
+'''
+
+
+SETUP = '''import micropip
+await micropip.install({packages})
+{fetch}
+import js
+import pyodide_js
+import moderngl
+import pgweb
+
+canvas = js.document.getElementById('canvas')
+gl = canvas.getContext('webgl2', js.JSON.parse('{{"stencil": true, "antialias": false}}'))
+js.eval(pgweb._extern_js)(pyodide_js, canvas)
+pyodide_js._module.mergeLibSymbols(js.eval(moderngl._extern_gl)(pyodide_js._module, gl))
+
+'''
+
+FETCH = '''
+import os
+from pyodide.http import pyfetch
+
+for path in {files}:
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    response = await pyfetch('{site}' + path)
+    open(path, 'wb').write(await response.bytes())
 '''
 
 
@@ -96,7 +102,7 @@ def assigned_names(nodes):
     return sorted(names)
 
 
-def transform(source):
+def transform(source, files, packages):
     source = re.sub(r'^\s*pygame\.display\.gl_set_attribute\(.*\)\n', '', source, flags=re.M)
     source = re.sub(r'(pygame\.display\.set_mode\(\(\d+, \d+\)), flags=.*\)$', r'\1)', source, flags=re.M)
     source = re.sub(r'^running = True\n', '', source, flags=re.M)
@@ -104,16 +110,21 @@ def transform(source):
     source = re.sub(r'^( +)for event in pygame\.event\.get\(\):\n(?!\1    )\n?', '', source, flags=re.M)
     lines = source.splitlines(keepends=True)
     tree = ast.parse(source)
-    assert 'render' not in {node.id for node in ast.walk(tree) if isinstance(node, ast.Name)}
+    assert not {'render', 'requestAnimationFrame', 'create_proxy'} & {node.id for node in ast.walk(tree) if isinstance(node, ast.Name)}
     loop = next(node for node in tree.body if isinstance(node, ast.While) and ast.unparse(node.test) == 'running')
     assert [ast.unparse(node) for node in tree.body if node.lineno > loop.end_lineno] == ['pygame.quit()']
     names = assigned_names(loop.body)
-    res = ''.join(lines[:loop.lineno - 1]).rstrip('\n') + '\n\n\n'
-    res += 'def render():\n' + (f'    global {", ".join(names)}\n' if names else '')
+    imports = max(node.end_lineno for node in tree.body if isinstance(node, (ast.Import, ast.ImportFrom)) and node.lineno < loop.lineno)
+    res = SETUP.format(packages=packages, fetch=FETCH.format(files=files, site=SITE_URL) if files else '')
+    res += ''.join(lines[:imports])
+    res += 'from js import requestAnimationFrame\nfrom pyodide.ffi import create_proxy\n'
+    res += ''.join(lines[imports:loop.lineno - 1]).rstrip('\n') + '\n\n\n'
+    res += '@create_proxy\ndef render(time):\n' + (f'    global {", ".join(names)}\n' if names else '')
     res += ''.join(lines[loop.lineno:loop.end_lineno]).rstrip('\n') + '\n'
+    res += '    requestAnimationFrame(render)\n\n\nrequestAnimationFrame(render)\n'
     assert 'gl_set_attribute' not in res and 'pygame.OPENGL' not in res and 'running' not in res
     assert '</script' not in res
-    compile(res, '<main>', 'exec')
+    compile(res, '<main>', 'exec', flags=ast.PyCF_ALLOW_TOP_LEVEL_AWAIT)
     return res
 
 
@@ -140,14 +151,11 @@ def build(site):
         source = open(os.path.join(site, path)).read()
         files, packages = dependencies(source)
         size = re.search(r'set_mode\(\((\d+), (\d+)\)', source)
-        main = transform(source)
+        main = transform(source, files, packages)
         page = PAGE.format(
             title=html.escape(path),
             root='../' * path.count('/'),
             path=path,
-            site=SITE_URL,
-            packages=json.dumps(packages),
-            files=json.dumps(files),
             width=size[1] if size else 1280,
             height=size[2] if size else 720,
             source=highlight(main, PythonLexer(), HtmlFormatter(noclasses=True, style='github-dark')),
