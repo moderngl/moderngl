@@ -141,8 +141,6 @@ struct GCHeader {
 };
 
 typedef struct ModuleState {
-    PyObject * context;
-    PyObject * screen;
     PyTypeObject * Context_type;
     PyTypeObject * Program_type;
     PyTypeObject * Framebuffer_type;
@@ -358,6 +356,7 @@ struct Context {
     PyObject * info;
     PyObject * shader_cache;
     VertexArray * empty_vertex_array;
+    Framebuffer * screen;
     uint32_t default_texture_unit;
     int32_t max_samplers;
     int32_t max_uniform_buffers;
@@ -387,6 +386,8 @@ struct Context {
     Framebuffer * bound_framebuffer;
     VertexArray * bound_vertex_array;
 };
+
+static THREAD_LOCAL Context * thread_context;
 
 static const NamedValue compare_funcs[] = {
     {"never", 0x0200},
@@ -3164,8 +3165,8 @@ static PyObject * HeadlessContext_meth_release(HeadlessContext * self, PyObject 
     if (!self->handles[0]) {
         Py_RETURN_NONE;
     }
-    if (self->module_state->context) {
-        Py_DECREF(release_context((Context *)self->module_state->context));
+    if (thread_context) {
+        Py_DECREF(release_context(thread_context));
     }
     headless_release(self->handles);
     memset(self->handles, 0, sizeof(self->handles));
@@ -5661,7 +5662,6 @@ static PyObject * Context_meth_gc(Context * self, PyObject * args) {
 }
 
 static PyObject * release_context(Context * self) {
-    ModuleState * module_state = self->module_state;
     PyObject * all = PyUnicode_FromString("all");
     Py_DECREF(release_object(self, all));
     Py_DECREF(all);
@@ -5670,9 +5670,9 @@ static PyObject * release_context(Context * self) {
     Py_CLEAR(self->bound_program);
     Py_CLEAR(self->bound_vertex_array);
     Py_CLEAR(self->bound_framebuffer);
-    Py_CLEAR(module_state->screen);
-    if (module_state->context == (PyObject *)self) {
-        Py_CLEAR(module_state->context);
+    Py_CLEAR(self->screen);
+    if (thread_context == self) {
+        Py_CLEAR(thread_context);
     }
     Py_RETURN_NONE;
 }
@@ -5685,10 +5685,8 @@ static PyObject * Context_meth_release(Context * self, PyObject * arg) {
 }
 
 static PyObject * Context_get_screen(Context * self, void * closure) {
-    ModuleState * module_state = self->module_state;
-
-    if (module_state->screen) {
-        return Py_NewRef(module_state->screen);
+    if (self->screen) {
+        return Py_NewRef(self->screen);
     }
 
     int32_t viewport[4] = {0};
@@ -5704,7 +5702,7 @@ static PyObject * Context_get_screen(Context * self, void * closure) {
         return NULL;
     }
 
-    module_state->screen = Py_NewRef(res);
+    self->screen = (Framebuffer *)Py_NewRef(res);
     return (PyObject *)res;
 }
 
@@ -6216,8 +6214,7 @@ static Context * create_context(PyObject * self) {
         return NULL;
     }
 
-    Py_BEGIN_CRITICAL_SECTION(self);
-    if (module_state->context) {
+    if (thread_context) {
         PyErr_Format(PyExc_RuntimeError, "the context is already created");
     } else {
         res = PyObject_New(Context, module_state->Context_type);
@@ -6228,6 +6225,7 @@ static Context * create_context(PyObject * self) {
         res->shaders = PyDict_New();
         res->shader_cache = PyDict_New();
         res->empty_vertex_array = NULL;
+        res->screen = NULL;
         glEnable(GL_PRIMITIVE_RESTART);
         glPrimitiveRestartIndex(0xFFFFFFFF);
         glEnable(GL_PROGRAM_POINT_SIZE);
@@ -6402,9 +6400,8 @@ static Context * create_context(PyObject * self) {
         res->bound_program = NULL;
         res->bound_framebuffer = NULL;
         res->bound_vertex_array = NULL;
-        module_state->context = Py_NewRef(res);
+        thread_context = (Context *)Py_NewRef(res);
     }
-    Py_END_CRITICAL_SECTION();
 
     if (res) {
         PyObject * screen = Context_get_screen(res, NULL);
@@ -6425,19 +6422,9 @@ static Context * create_context(PyObject * self) {
 }
 
 static PyObject * meth_get_context(PyObject * self, PyObject * args) {
-    ModuleState * module_state = (ModuleState *)PyModule_GetState(self);
-    PyObject * res = NULL;
-
-    Py_BEGIN_CRITICAL_SECTION(self);
-    if (module_state->context) {
-        res = Py_NewRef(module_state->context);
+    if (thread_context) {
+        return Py_NewRef(thread_context);
     }
-    Py_END_CRITICAL_SECTION();
-
-    if (res) {
-        return res;
-    }
-
     return (PyObject *)create_context(self);
 }
 
@@ -7214,6 +7201,7 @@ static void Context_dealloc(Context * self) {
     Py_DECREF(self->info);
     Py_DECREF(self->shader_cache);
     Py_XDECREF(self->empty_vertex_array);
+    Py_XDECREF(self->screen);
     PyObject_Del(self);
     Py_DECREF(type);
 }
@@ -7233,7 +7221,7 @@ typedef struct TrackedObject {
 
 static PyObject * get_released(TrackedObject * self, void * closure) {
     PyObject * obj = (PyObject *)self;
-    int owned_by_context = obj == (PyObject *)self->ctx->empty_vertex_array || obj == self->ctx->module_state->screen;
+    int owned_by_context = obj == (PyObject *)self->ctx->empty_vertex_array || obj == (PyObject *)self->ctx->screen;
     return PyBool_FromLong(!self->gc_prev && !owned_by_context);
 }
 
@@ -7686,8 +7674,6 @@ static PyMethodDef module_methods[] = {
 
 static int module_traverse(PyObject * self, visitproc visit, void * arg) {
     ModuleState * state = (ModuleState *)PyModule_GetState(self);
-    Py_VISIT(state->context);
-    Py_VISIT(state->screen);
     Py_VISIT(state->Context_type);
     Py_VISIT(state->Program_type);
     Py_VISIT(state->Framebuffer_type);
@@ -7705,8 +7691,9 @@ static int module_traverse(PyObject * self, visitproc visit, void * arg) {
 
 static int module_clear(PyObject * self) {
     ModuleState * state = (ModuleState *)PyModule_GetState(self);
-    Py_CLEAR(state->screen);
-    Py_CLEAR(state->context);
+    if (thread_context && thread_context->module_state == state) {
+        Py_CLEAR(thread_context);
+    }
     Py_CLEAR(state->Context_type);
     Py_CLEAR(state->Program_type);
     Py_CLEAR(state->Framebuffer_type);
