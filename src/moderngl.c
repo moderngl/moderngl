@@ -152,6 +152,7 @@ typedef struct ModuleState {
     PyTypeObject * Sampler_type;
     PyTypeObject * Resources_type;
     PyTypeObject * Pipeline_type;
+    PyTypeObject * ComputeShader_type;
     PyTypeObject * ReadRequest_type;
     PyTypeObject * HeadlessContext_type;
 } ModuleState;
@@ -311,8 +312,6 @@ typedef struct Pipeline {
     int32_t vertices;
     int32_t instances;
     int32_t first;
-    int32_t group_count[3];
-    int8_t compute;
     uint32_t mode;
     int8_t has_viewport;
     Region viewport;
@@ -326,6 +325,19 @@ typedef struct Pipeline {
     BlendState blend;
     StencilState stencil;
 } Pipeline;
+
+typedef struct ComputeShader {
+    PyObject_HEAD
+    GCHeader * gc_prev;
+    GCHeader * gc_next;
+    Context * ctx;
+    Program * program;
+    PyObject * resources;
+    char * uniform_data;
+    int32_t * uniform_offsets;
+    int32_t uniform_count;
+    int32_t group_count[3];
+} ComputeShader;
 
 typedef struct ReadRequest {
     PyObject_HEAD
@@ -2949,15 +2961,6 @@ static int Framebuffer_set_size(Framebuffer * self, PyObject * value, void * clo
 static void bind_pipeline(Pipeline * self) {
     Context * ctx = self->ctx;
 
-    if (self->compute) {
-        Py_DECREF(Program_meth_use(self->program, NULL));
-        Py_DECREF(Resources_meth_use((Resources *)self->resources, NULL));
-        for (int32_t i = 0; i < self->uniform_count; ++i) {
-            upload_uniform(&self->program->uniform_bindings[i], self->uniform_data + self->uniform_offsets[i]);
-        }
-        return;
-    }
-
     bind_framebuffer(ctx, self->framebuffer);
     Region full = {0, 0, self->framebuffer->width, self->framebuffer->height};
     apply_viewport(ctx, self->has_viewport ? &self->viewport : &full);
@@ -3004,23 +3007,53 @@ static PyObject * Pipeline_meth_use(Pipeline * self, PyObject * args) {
 
 static PyObject * Pipeline_meth_run(Pipeline * self, PyObject * args) {
     bind_pipeline(self);
-
-    if (self->compute) {
-        glDispatchCompute(self->group_count[0], self->group_count[1], self->group_count[2]);
-        Py_RETURN_NONE;
-    }
-
     PyObject * res = draw_vertex_array(self->vertex_array, self->mode, self->first, self->vertices, self->instances);
     apply_viewport(self->ctx, &self->framebuffer->viewport);
     apply_scissor(self->ctx, self->framebuffer->has_scissor, &self->framebuffer->scissor);
     return res;
 }
 
-static PyObject * Pipeline_get_group_count(Pipeline * self, void * closure) {
+static void bind_compute_shader(ComputeShader * self) {
+    Py_DECREF(Program_meth_use(self->program, NULL));
+    Py_DECREF(Resources_meth_use((Resources *)self->resources, NULL));
+    for (int32_t i = 0; i < self->uniform_count; ++i) {
+        upload_uniform(&self->program->uniform_bindings[i], self->uniform_data + self->uniform_offsets[i]);
+    }
+}
+
+static PyObject * ComputeShader_meth_use(ComputeShader * self, PyObject * args) {
+    bind_compute_shader(self);
+    Py_RETURN_NONE;
+}
+
+static PyObject * ComputeShader_meth_run(ComputeShader * self, PyObject * args) {
+    bind_compute_shader(self);
+    glDispatchCompute(self->group_count[0], self->group_count[1], self->group_count[2]);
+    Py_RETURN_NONE;
+}
+
+static int ComputeShader_ass_subscript(ComputeShader * self, PyObject * key, PyObject * value) {
+    if (!value) {
+        PyErr_Format(PyExc_TypeError, "uniforms cannot be deleted");
+        return -1;
+    }
+    PyObject * index = PyDict_GetItemWithError(self->program->uniform_index, key);
+    if (!index) {
+        if (!PyErr_Occurred()) {
+            PyErr_SetObject(PyExc_KeyError, key);
+        }
+        return -1;
+    }
+    int32_t i = (int32_t)PyLong_AsLong(index);
+    UniformBinding * b = &self->program->uniform_bindings[i];
+    return pack_uniform(b, key, value, self->uniform_data + self->uniform_offsets[i]) ? 0 : -1;
+}
+
+static PyObject * ComputeShader_get_group_count(ComputeShader * self, void * closure) {
     return Py_BuildValue("(iii)", self->group_count[0], self->group_count[1], self->group_count[2]);
 }
 
-static int Pipeline_set_group_count(Pipeline * self, PyObject * value, void * closure) {
+static int ComputeShader_set_group_count(ComputeShader * self, PyObject * value, void * closure) {
     int32_t x = 0;
     int32_t y = 0;
     int32_t z = 0;
@@ -4440,16 +4473,23 @@ static Program * build_program(
     return program;
 }
 
-static Pipeline * new_pipeline(Context * self, Program * program, PyObject * resources) {
+static int32_t alloc_uniform_data(Program * program, int32_t ** uniform_offsets, char ** uniform_data) {
     int32_t uniform_count = (int32_t)PyDict_Size(program->uniform_index);
-    int32_t * uniform_offsets = (int32_t *)PyMem_Malloc(sizeof(int32_t) * (uniform_count + 1));
+    *uniform_offsets = (int32_t *)PyMem_Malloc(sizeof(int32_t) * (uniform_count + 1));
     int32_t data_size = 0;
     for (int32_t i = 0; i < uniform_count; ++i) {
-        uniform_offsets[i] = data_size;
+        (*uniform_offsets)[i] = data_size;
         data_size += program->uniform_bindings[i].values * 4;
     }
-    char * uniform_data = (char *)PyMem_Malloc(data_size + 1);
-    memset(uniform_data, 0, data_size + 1);
+    *uniform_data = (char *)PyMem_Malloc(data_size + 1);
+    memset(*uniform_data, 0, data_size + 1);
+    return uniform_count;
+}
+
+static Pipeline * new_pipeline(Context * self, Program * program, PyObject * resources) {
+    int32_t * uniform_offsets = NULL;
+    char * uniform_data = NULL;
+    int32_t uniform_count = alloc_uniform_data(program, &uniform_offsets, &uniform_data);
 
     Pipeline * res = PyObject_New(Pipeline, self->module_state->Pipeline_type);
     res->gc_prev = NULL;
@@ -4466,10 +4506,6 @@ static Pipeline * new_pipeline(Context * self, Program * program, PyObject * res
     res->vertices = 0;
     res->instances = 1;
     res->first = 0;
-    res->group_count[0] = 1;
-    res->group_count[1] = 1;
-    res->group_count[2] = 1;
-    res->compute = 0;
     res->mode = 0;
     res->has_viewport = 0;
     res->has_scissor = 0;
@@ -4484,14 +4520,35 @@ static Pipeline * new_pipeline(Context * self, Program * program, PyObject * res
     return res;
 }
 
-static void release_pipeline_program(Context * self, Pipeline * pipeline) {
-    pipeline->program->pipelines -= 1;
-    if (!pipeline->program->pipelines) {
-        Py_DECREF(release_object(self, (PyObject *)pipeline->program));
+static ComputeShader * new_compute_shader(Context * self, Program * program, PyObject * resources) {
+    int32_t * uniform_offsets = NULL;
+    char * uniform_data = NULL;
+    int32_t uniform_count = alloc_uniform_data(program, &uniform_offsets, &uniform_data);
+
+    ComputeShader * res = PyObject_New(ComputeShader, self->module_state->ComputeShader_type);
+    res->gc_prev = NULL;
+    res->gc_next = NULL;
+    res->ctx = (Context *)Py_NewRef(self);
+    res->program = program;
+    program->pipelines += 1;
+    res->resources = resources;
+    res->uniform_data = uniform_data;
+    res->uniform_offsets = uniform_offsets;
+    res->uniform_count = uniform_count;
+    res->group_count[0] = 1;
+    res->group_count[1] = 1;
+    res->group_count[2] = 1;
+    return res;
+}
+
+static void release_shared_program(Context * self, Program * program) {
+    program->pipelines -= 1;
+    if (!program->pipelines) {
+        Py_DECREF(release_object(self, (PyObject *)program));
     }
 }
 
-static Pipeline * Context_meth_compute(Context * self, PyObject * args, PyObject * kwargs) {
+static ComputeShader * Context_meth_compute(Context * self, PyObject * args, PyObject * kwargs) {
     static char * keywords[] = {
         "compute_shader", "samplers", "uniform_buffers", "storage_buffers", "storage_images", "uniforms", "resources",
         "group_count", NULL,
@@ -4527,13 +4584,10 @@ static Pipeline * Context_meth_compute(Context * self, PyObject * args, PyObject
         return NULL;
     }
 
-    Pipeline * res = new_pipeline(self, program, resources);
-    res->compute = 1;
-    res->vertex_array = (VertexArray *)Py_NewRef(Py_None);
-    res->framebuffer = (Framebuffer *)Py_NewRef(Py_None);
+    ComputeShader * res = new_compute_shader(self, program, resources);
 
-    if (group_count && Pipeline_set_group_count(res, group_count, NULL)) {
-        release_pipeline_program(self, res);
+    if (group_count && ComputeShader_set_group_count(res, group_count, NULL)) {
+        release_shared_program(self, program);
         Py_DECREF(res);
         return NULL;
     }
@@ -4683,7 +4737,7 @@ static Pipeline * Context_meth_pipeline(Context * self, PyObject * args, PyObjec
     res->polygon_offset = polygon_offset;
 
     if (Pipeline_set_viewport(res, viewport_arg, NULL) || Pipeline_set_scissor(res, scissor_arg, NULL)) {
-        release_pipeline_program(self, res);
+        release_shared_program(self, res->program);
         Py_DECREF(res);
         return NULL;
     }
@@ -4735,38 +4789,21 @@ static Pipeline * Pipeline_meth_variant(Pipeline * self, PyObject * args, PyObje
     static char * keywords[] = {"vertex_array", "framebuffer", "resources", NULL};
 
     Context * ctx = self->ctx;
-    PyObject * vertex_array_arg = Py_None;
-    PyObject * framebuffer_arg = Py_None;
+    VertexArray * vertex_array = NULL;
+    Framebuffer * framebuffer = NULL;
     PyObject * resources_arg = NULL;
 
     int args_ok = PyArg_ParseTupleAndKeywords(
-        args, kwargs, "|$OOO", keywords,
-        &vertex_array_arg, &framebuffer_arg, &resources_arg
+        args, kwargs, "|$O!O!O", keywords,
+        ctx->module_state->VertexArray_type, &vertex_array, ctx->module_state->Framebuffer_type, &framebuffer,
+        &resources_arg
     );
 
     if (!args_ok) {
         return NULL;
     }
 
-    if (vertex_array_arg != Py_None && Py_TYPE(vertex_array_arg) != ctx->module_state->VertexArray_type) {
-        PyErr_Format(PyExc_TypeError, "vertex_array must be a VertexArray or None");
-        return NULL;
-    }
-
-    if (framebuffer_arg != Py_None && Py_TYPE(framebuffer_arg) != ctx->module_state->Framebuffer_type) {
-        PyErr_Format(PyExc_TypeError, "framebuffer must be a Framebuffer or None");
-        return NULL;
-    }
-
-    VertexArray * vertex_array = vertex_array_arg != Py_None ? (VertexArray *)vertex_array_arg : NULL;
-    Framebuffer * framebuffer = framebuffer_arg != Py_None ? (Framebuffer *)framebuffer_arg : NULL;
-
-    if (self->compute && (vertex_array || framebuffer || !resources_arg)) {
-        PyErr_Format(PyExc_TypeError, "compute variants take resources only");
-        return NULL;
-    }
-
-    if (!self->compute && (!vertex_array || !framebuffer || !resources_arg)) {
+    if (!vertex_array || !framebuffer || !resources_arg) {
         PyErr_Format(PyExc_TypeError, "vertex_array, framebuffer and resources are required");
         return NULL;
     }
@@ -4776,12 +4813,12 @@ static Pipeline * Pipeline_meth_variant(Pipeline * self, PyObject * args, PyObje
         return NULL;
     }
 
-    if (!self->compute && !same_framebuffer_layout(self->framebuffer, framebuffer)) {
+    if (!same_framebuffer_layout(self->framebuffer, framebuffer)) {
         PyErr_Format(PyExc_ValueError, "the framebuffer must have the same formats and multisampling as the pipeline's framebuffer");
         return NULL;
     }
 
-    if (!self->compute && !same_vertex_layout(self->vertex_array, vertex_array)) {
+    if (!same_vertex_layout(self->vertex_array, vertex_array)) {
         PyErr_Format(PyExc_ValueError, "the vertex array must have the same locations, formats, strides and divisors as the pipeline's vertex array");
         return NULL;
     }
@@ -4794,13 +4831,11 @@ static Pipeline * Pipeline_meth_variant(Pipeline * self, PyObject * args, PyObje
     }
 
     Pipeline * res = new_pipeline(ctx, (Program *)Py_NewRef(self->program), resources);
-    res->compute = self->compute;
-    res->vertex_array = (VertexArray *)Py_NewRef(self->compute ? Py_None : (PyObject *)vertex_array);
-    res->framebuffer = (Framebuffer *)Py_NewRef(self->compute ? Py_None : (PyObject *)framebuffer);
-    res->vertices = self->compute ? 0 : vertex_array->vertices;
+    res->vertex_array = (VertexArray *)Py_NewRef(vertex_array);
+    res->framebuffer = (Framebuffer *)Py_NewRef(framebuffer);
+    res->vertices = vertex_array->vertices;
     res->instances = self->instances;
     res->first = self->first;
-    memcpy(res->group_count, self->group_count, sizeof(res->group_count));
     res->mode = self->mode;
     res->has_viewport = self->has_viewport;
     res->viewport = self->viewport;
@@ -4813,6 +4848,34 @@ static Pipeline * Pipeline_meth_variant(Pipeline * self, PyObject * args, PyObje
     res->cull_face = self->cull_face;
     res->blend = self->blend;
     res->stencil = self->stencil;
+    track_object(ctx, (GCHeader *)res);
+    return res;
+}
+
+static ComputeShader * ComputeShader_meth_variant(ComputeShader * self, PyObject * args, PyObject * kwargs) {
+    static char * keywords[] = {"resources", NULL};
+
+    Context * ctx = self->ctx;
+    PyObject * resources_arg = NULL;
+
+    if (!PyArg_ParseTupleAndKeywords(args, kwargs, "$O", keywords, &resources_arg)) {
+        return NULL;
+    }
+
+    if (resources_arg != Py_None && Py_TYPE(resources_arg) != ctx->module_state->Resources_type) {
+        PyErr_Format(PyExc_TypeError, "resources must be a Resources or None, combine them with ctx.resources(a, b)");
+        return NULL;
+    }
+
+    PyObject * resources = resources_arg != Py_None ? Py_NewRef(resources_arg) : empty_resources(ctx);
+
+    if (!check_resources(ctx, self->program, (Resources *)resources)) {
+        Py_DECREF(resources);
+        return NULL;
+    }
+
+    ComputeShader * res = new_compute_shader(ctx, (Program *)Py_NewRef(self->program), resources);
+    memcpy(res->group_count, self->group_count, sizeof(res->group_count));
     track_object(ctx, (GCHeader *)res);
     return res;
 }
@@ -5586,8 +5649,17 @@ static PyObject * release_object(Context * self, PyObject * arg) {
     if (type == module_state->Pipeline_type) {
         Pipeline * pipeline = (Pipeline *)arg;
         if (untrack_object(self, (GCHeader *)pipeline)) {
-            release_pipeline_program(self, pipeline);
+            release_shared_program(self, pipeline->program);
             Py_DECREF(pipeline);
+        }
+        Py_RETURN_NONE;
+    }
+
+    if (type == module_state->ComputeShader_type) {
+        ComputeShader * compute_shader = (ComputeShader *)arg;
+        if (untrack_object(self, (GCHeader *)compute_shader)) {
+            release_shared_program(self, compute_shader->program);
+            Py_DECREF(compute_shader);
         }
         Py_RETURN_NONE;
     }
@@ -7148,6 +7220,17 @@ static void Pipeline_dealloc(Pipeline * self) {
     Py_DECREF(type);
 }
 
+static void ComputeShader_dealloc(ComputeShader * self) {
+    PyTypeObject * type = Py_TYPE(self);
+    PyMem_Free(self->uniform_data);
+    PyMem_Free(self->uniform_offsets);
+    Py_DECREF(self->program);
+    Py_DECREF(self->resources);
+    Py_DECREF(self->ctx);
+    PyObject_Del(self);
+    Py_DECREF(type);
+}
+
 static void Context_dealloc(Context * self) {
     PyTypeObject * type = Py_TYPE(self);
     Py_XDECREF(self->bound_program);
@@ -7340,7 +7423,25 @@ static PyGetSetDef Pipeline_getset[] = {
     {"released", (getter)get_released, NULL, NULL, NULL},
     {"viewport", (getter)Pipeline_get_viewport, (setter)Pipeline_set_viewport, NULL, NULL},
     {"scissor", (getter)Pipeline_get_scissor, (setter)Pipeline_set_scissor, NULL, NULL},
-    {"group_count", (getter)Pipeline_get_group_count, (setter)Pipeline_set_group_count, NULL, NULL},
+    {0},
+};
+
+static PyMethodDef ComputeShader_methods[] = {
+    {"run", (PyCFunction)ComputeShader_meth_run, METH_NOARGS, NULL},
+    {"variant", (PyCFunction)ComputeShader_meth_variant, METH_VARARGS | METH_KEYWORDS, NULL},
+    {"use", (PyCFunction)ComputeShader_meth_use, METH_NOARGS, NULL},
+    {0},
+};
+
+static PyMemberDef ComputeShader_members[] = {
+    {"program", Py_T_OBJECT_EX, offsetof(ComputeShader, program), Py_READONLY, NULL},
+    {"resources", Py_T_OBJECT_EX, offsetof(ComputeShader, resources), Py_READONLY, NULL},
+    {0},
+};
+
+static PyGetSetDef ComputeShader_getset[] = {
+    {"released", (getter)get_released, NULL, NULL, NULL},
+    {"group_count", (getter)ComputeShader_get_group_count, (setter)ComputeShader_set_group_count, NULL, NULL},
     {0},
 };
 
@@ -7481,6 +7582,15 @@ static PyType_Slot Pipeline_slots[] = {
     {0},
 };
 
+static PyType_Slot ComputeShader_slots[] = {
+    {Py_tp_methods, ComputeShader_methods},
+    {Py_tp_getset, ComputeShader_getset},
+    {Py_tp_members, ComputeShader_members},
+    {Py_mp_ass_subscript, (void *)ComputeShader_ass_subscript},
+    {Py_tp_dealloc, (void *)ComputeShader_dealloc},
+    {0},
+};
+
 static PyType_Slot ReadRequest_slots[] = {
     {Py_tp_methods, ReadRequest_methods},
     {Py_tp_members, ReadRequest_members},
@@ -7508,6 +7618,7 @@ static PyType_Spec VertexArray_spec = TYPE_SPEC(VertexArray);
 static PyType_Spec Program_spec = TYPE_SPEC(Program);
 static PyType_Spec Framebuffer_spec = TYPE_SPEC(Framebuffer);
 static PyType_Spec Pipeline_spec = TYPE_SPEC(Pipeline);
+static PyType_Spec ComputeShader_spec = TYPE_SPEC(ComputeShader);
 static PyType_Spec ReadRequest_spec = TYPE_SPEC(ReadRequest);
 static PyType_Spec Context_spec = TYPE_SPEC(Context);
 
@@ -7551,6 +7662,10 @@ static int module_exec(PyObject * self) {
         return -1;
     }
     if (!(state->Pipeline_type = add_type(self, &Pipeline_spec))) {
+        return -1;
+    }
+
+    if (!(state->ComputeShader_type = add_type(self, &ComputeShader_spec))) {
         return -1;
     }
     if (!(state->ReadRequest_type = add_type(self, &ReadRequest_spec))) {
@@ -7608,6 +7723,7 @@ static int module_traverse(PyObject * self, visitproc visit, void * arg) {
     Py_VISIT(state->Sampler_type);
     Py_VISIT(state->Resources_type);
     Py_VISIT(state->Pipeline_type);
+    Py_VISIT(state->ComputeShader_type);
     Py_VISIT(state->ReadRequest_type);
     Py_VISIT(state->HeadlessContext_type);
     return 0;
@@ -7626,6 +7742,7 @@ static int module_clear(PyObject * self) {
     Py_CLEAR(state->Sampler_type);
     Py_CLEAR(state->Resources_type);
     Py_CLEAR(state->Pipeline_type);
+    Py_CLEAR(state->ComputeShader_type);
     Py_CLEAR(state->ReadRequest_type);
     Py_CLEAR(state->HeadlessContext_type);
     return 0;

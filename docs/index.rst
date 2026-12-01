@@ -517,7 +517,7 @@ Compute
 ~~~~~~~
 
 Compute shaders and storage buffers need OpenGL 4.3, they are not available in WebGL2.
-A compute pipeline is created like a pipeline, without a vertex array and framebuffer.
+``ctx.compute()`` creates a compute shader, it is created like a pipeline, without a vertex array and framebuffer.
 
 .. code::
 
@@ -865,9 +865,9 @@ Context
     ``blend`` and ``stencil`` take the keyword arguments of ``ctx.blend()`` and ``ctx.stencil()`` as a dict.
     ``mode`` and ``vertices`` default to the vertex array.
 
-.. py:method:: Context.compute(compute_shader, *, samplers=None, uniform_buffers=None, storage_buffers=None, storage_images=None, uniforms=None, resources=None, group_count=(1, 1, 1)) -> Pipeline
+.. py:method:: Context.compute(compute_shader, *, samplers=None, uniform_buffers=None, storage_buffers=None, storage_images=None, uniforms=None, resources=None, group_count=(1, 1, 1)) -> ComputeShader
 
-    Create a compute pipeline with a private program. Needs OpenGL 4.3.
+    Create a compute shader with a private program. Needs OpenGL 4.3.
 
 .. py:method:: Context.memory_barrier()
 
@@ -1299,7 +1299,6 @@ Pipeline
 .. py:method:: Pipeline.run()
 
     Bind everything, apply the state, draw. The framebuffer viewport is restored afterwards.
-    A compute pipeline dispatches ``group_count`` work groups.
 
 .. py:method:: Pipeline.use()
 
@@ -1311,7 +1310,6 @@ Pipeline
     Nothing is linked, only the resources are checked against the program.
     The framebuffer must have the same formats and multisampling, the vertex array the same locations, formats, strides and divisors.
     The mode, the state, viewport, scissor, instances and first are copied, ``vertices`` comes from the vertex array. Uniform values start at zero.
-    A compute variant takes ``resources`` only and copies ``group_count``.
 
 .. py:attribute:: Pipeline.program
     :type: Program
@@ -1319,14 +1317,14 @@ Pipeline
     The program of the pipeline, shared with its variants, deleted when the last of them is released.
 
 .. py:attribute:: Pipeline.vertex_array
-    :type: VertexArray | None
+    :type: VertexArray
 
-    The vertex array drawn, ``None`` for compute.
+    The vertex array drawn.
 
 .. py:attribute:: Pipeline.framebuffer
-    :type: Framebuffer | None
+    :type: Framebuffer
 
-    The framebuffer rendered to, ``None`` for compute.
+    The framebuffer rendered to.
 
 .. py:attribute:: Pipeline.resources
     :type: Resources
@@ -1348,15 +1346,45 @@ Pipeline
 
     The first vertex or index, writable.
 
-.. py:attribute:: Pipeline.group_count
-    :type: tuple[int, int, int]
-
-    The work group count of a compute pipeline, writable.
-
 .. py:attribute:: Pipeline.viewport
     :type: tuple[int, int, int, int] | None
 
     The viewport, writable. ``None`` uses the whole framebuffer.
+
+ComputeShader
+~~~~~~~~~~~~~
+
+.. py:class:: ComputeShader
+
+    ``compute_shader[name] = value`` stores a uniform value, uploaded on every run.
+
+.. py:method:: ComputeShader.run()
+
+    Bind the program and resources, dispatch ``group_count`` work groups.
+
+.. py:method:: ComputeShader.use()
+
+    Bind the program and resources without dispatching.
+
+.. py:method:: ComputeShader.variant(*, resources) -> ComputeShader
+
+    A new compute shader with the same program and different resources, ``group_count`` is copied.
+    ``resources=None`` means no resources. Uniform values start at zero.
+
+.. py:attribute:: ComputeShader.program
+    :type: Program
+
+    The program, shared with its variants, deleted when the last of them is released.
+
+.. py:attribute:: ComputeShader.resources
+    :type: Resources
+
+    The samplers, uniform buffers, storage buffers and storage images bound on every run.
+
+.. py:attribute:: ComputeShader.group_count
+    :type: tuple[int, int, int]
+
+    The work group count, writable.
 
 ReadRequest
 ~~~~~~~~~~~

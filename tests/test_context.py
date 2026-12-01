@@ -2220,10 +2220,11 @@ def test_compute(ctx):
         resources=ctx.resources(storage_buffers={0: values}, uniform_buffers={0: offset}),
         group_count=(2, 1, 1),
     )
-    assert isinstance(compute, moderngl.Pipeline)
+    assert isinstance(compute, moderngl.ComputeShader)
     assert compute.group_count == (2, 1, 1)
-    assert compute.vertex_array is None
-    assert compute.framebuffer is None
+    assert not hasattr(compute, 'vertex_array')
+    assert not hasattr(compute, 'vertices')
+    assert not hasattr(ctx.pipeline('fullscreen.vert', 'color.frag', uniforms={'color': 'vec4'}, vertex_array=ctx.empty_vertex_array, framebuffer=ctx.screen), 'group_count')
     compute['scale'] = 2.0
     compute.run()
     ctx.memory_barrier()
@@ -2865,7 +2866,7 @@ def test_explicit_none_arguments(ctx):
         }
     '''
     compute = ctx.compute('empty.comp')
-    compute.variant(vertex_array=None, framebuffer=None, resources=None)
+    compute.variant(resources=None)
 
 
 def test_sampler_anisotropy(ctx):
