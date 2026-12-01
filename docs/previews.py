@@ -88,7 +88,7 @@ def capture(path, out, frames):
 
 
 def main():
-    paths = re.findall(r'example=(examples/[\w/]+\.py)', open('docs/examples.rst').read())
+    paths = [path + '.py' for path in re.findall(r'href="(examples/[\w/]+)\.html"', open('docs/examples.rst').read())]
     paths = [path for path in paths if not path.startswith('examples/tutorial/')] + ['examples/tutorial/15_pillow_overlay.py']
     failed = []
     for path in paths:

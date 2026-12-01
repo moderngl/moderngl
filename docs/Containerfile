@@ -28,6 +28,7 @@ RUN sphinx-build -E -b html -d /doctrees /docs /site
 COPY --from=wheel /wheel /site
 COPY --from=previews /repo/examples /site/examples
 COPY --from=previews /repo/docs/demo/images /site/images
+RUN python /docs/build_examples.py /site
 
 FROM scratch AS site
 COPY --from=build /site /

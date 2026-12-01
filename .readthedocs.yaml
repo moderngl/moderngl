@@ -22,3 +22,4 @@ build:
     - cp _wheel/*.whl $READTHEDOCS_OUTPUT/html/
     - cd $READTHEDOCS_OUTPUT/html && ls *.whl > wheels.txt
     - cp -r examples $READTHEDOCS_OUTPUT/html/examples
+    - python docs/build_examples.py $READTHEDOCS_OUTPUT/html
