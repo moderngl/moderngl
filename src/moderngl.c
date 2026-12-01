@@ -4833,17 +4833,25 @@ static int same_vertex_layout(VertexArray * a, VertexArray * b) {
 }
 
 static Pipeline * Pipeline_meth_variant(Pipeline * self, PyObject * args, PyObject * kwargs) {
-    static char * keywords[] = {"vertex_array", "framebuffer", "resources", NULL};
+    static char * keywords[] = {
+        "vertex_array", "framebuffer", "resources", "vertices", "instances", "first", "mode", "viewport", "scissor", NULL,
+    };
 
     Context * ctx = self->ctx;
     VertexArray * vertex_array = NULL;
     Framebuffer * framebuffer = NULL;
     PyObject * resources_arg = NULL;
+    PyObject * vertices_arg = Py_None;
+    int instances = self->instances;
+    int first = self->first;
+    const char * mode_arg = NULL;
+    PyObject * viewport_arg = NULL;
+    PyObject * scissor_arg = NULL;
 
     int args_ok = PyArg_ParseTupleAndKeywords(
-        args, kwargs, "|$O!O!O", keywords,
+        args, kwargs, "|$O!O!OOiizOO", keywords,
         ctx->module_state->VertexArray_type, &vertex_array, ctx->module_state->Framebuffer_type, &framebuffer,
-        &resources_arg
+        &resources_arg, &vertices_arg, &instances, &first, &mode_arg, &viewport_arg, &scissor_arg
     );
 
     if (!args_ok) {
@@ -4860,6 +4868,11 @@ static Pipeline * Pipeline_meth_variant(Pipeline * self, PyObject * args, PyObje
         return NULL;
     }
 
+    if (vertices_arg != Py_None && !PyLong_CheckExact(vertices_arg)) {
+        PyErr_Format(PyExc_TypeError, "vertices must be an int or None");
+        return NULL;
+    }
+
     if (!same_framebuffer_layout(self->framebuffer, framebuffer)) {
         PyErr_Format(PyExc_ValueError, "the framebuffer must have the same formats and multisampling as the pipeline's framebuffer");
         return NULL;
@@ -4867,6 +4880,18 @@ static Pipeline * Pipeline_meth_variant(Pipeline * self, PyObject * args, PyObje
 
     if (!same_vertex_layout(self->vertex_array, vertex_array)) {
         PyErr_Format(PyExc_ValueError, "the vertex array must have the same locations, formats, strides and divisors as the pipeline's vertex array");
+        return NULL;
+    }
+
+    int32_t vertices = vertices_arg != Py_None ? (int32_t)PyLong_AsLong(vertices_arg) : vertex_array->vertices;
+
+    if (vertices < 0 || instances < 0 || first < 0) {
+        PyErr_Format(PyExc_ValueError, "vertices, instances and first must not be negative");
+        return NULL;
+    }
+
+    uint32_t mode = 0;
+    if (!parse_mode(vertex_array, mode_arg, &mode)) {
         return NULL;
     }
 
@@ -4883,10 +4908,10 @@ static Pipeline * Pipeline_meth_variant(Pipeline * self, PyObject * args, PyObje
     }
     res->vertex_array = (VertexArray *)Py_NewRef(vertex_array);
     res->framebuffer = (Framebuffer *)Py_NewRef(framebuffer);
-    res->vertices = vertex_array->vertices;
-    res->instances = self->instances;
-    res->first = self->first;
-    res->mode = self->mode;
+    res->vertices = vertices;
+    res->instances = instances;
+    res->first = first;
+    res->mode = mode;
     res->has_viewport = self->has_viewport;
     res->viewport = self->viewport;
     res->has_scissor = self->has_scissor;
@@ -4898,6 +4923,13 @@ static Pipeline * Pipeline_meth_variant(Pipeline * self, PyObject * args, PyObje
     res->cull_face = self->cull_face;
     res->blend = self->blend;
     res->stencil = self->stencil;
+
+    if ((viewport_arg && Pipeline_set_viewport(res, viewport_arg, NULL)) || (scissor_arg && Pipeline_set_scissor(res, scissor_arg, NULL))) {
+        release_shared_program(ctx, res->program);
+        Py_DECREF(res);
+        return NULL;
+    }
+
     track_object(ctx, (GCHeader *)res);
     return res;
 }
@@ -4908,7 +4940,12 @@ static ComputeShader * ComputeShader_meth_variant(ComputeShader * self, PyObject
     Context * ctx = self->ctx;
     PyObject * resources_arg = NULL;
 
-    if (!PyArg_ParseTupleAndKeywords(args, kwargs, "$O", keywords, &resources_arg)) {
+    if (!PyArg_ParseTupleAndKeywords(args, kwargs, "|$O", keywords, &resources_arg)) {
+        return NULL;
+    }
+
+    if (!resources_arg) {
+        PyErr_Format(PyExc_TypeError, "resources is required");
         return NULL;
     }
 

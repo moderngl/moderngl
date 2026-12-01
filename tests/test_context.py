@@ -2757,7 +2757,22 @@ def test_pipeline_variant(ctx):
     variant.run()
     variant.run()
     assert color_b.read().wait() == b'\x00\x00\xff\xff' * 4
-    with pytest.raises(TypeError):
+    same = dict(vertex_array=ctx.empty_vertex_array, framebuffer=fbo_b, resources=base.resources)
+    base.instances = 2
+    assert base.variant(**same).instances == 2
+    base.instances = 1
+    custom = base.variant(**same, vertices=6, instances=2, first=1, mode='lines', viewport=(0, 0, 1, 1), scissor=(0, 0, 1, 1))
+    assert (custom.vertices, custom.instances, custom.first) == (6, 2, 1)
+    assert custom.viewport == (0, 0, 1, 1) and custom.scissor == (0, 0, 1, 1)
+    assert base.variant(**same, viewport=None).viewport is None
+    with pytest.raises(ValueError, match='negative'):
+        base.variant(**same, instances=-1)
+    with pytest.raises(ValueError, match='mode'):
+        base.variant(**same, mode='invalid')
+    with pytest.raises(TypeError, match='viewport'):
+        base.variant(**same, viewport=1)
+    ctx.release(custom)
+    with pytest.raises(TypeError, match='required'):
         base.variant(framebuffer=fbo_b, resources=None)
     with pytest.raises(ValueError, match='Color'):
         base.variant(vertex_array=ctx.empty_vertex_array, framebuffer=fbo_b, resources=None)

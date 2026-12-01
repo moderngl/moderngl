@@ -222,7 +222,19 @@ class Pipeline:
     viewport: IVec4 | None
     scissor: IVec4 | None
     def run(self) -> None: ...
-    def variant(self, *, vertex_array: VertexArray, framebuffer: Framebuffer, resources: Resources | None) -> Pipeline: ...
+    def variant(
+        self,
+        *,
+        vertex_array: VertexArray,
+        framebuffer: Framebuffer,
+        resources: Resources | None,
+        vertices: int | None = None,
+        instances: int = ...,
+        first: int = ...,
+        mode: str | None = None,
+        viewport: IVec4 | None = ...,
+        scissor: IVec4 | None = ...,
+    ) -> Pipeline: ...
     def use(self) -> None: ...
     def __setitem__(self, key: str, value: UniformValue) -> None: ...
 

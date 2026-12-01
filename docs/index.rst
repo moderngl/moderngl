@@ -1304,12 +1304,13 @@ Pipeline
 
     Bind everything and apply the state without drawing, for ``vertex_array.draw()``.
 
-.. py:method:: Pipeline.variant(*, vertex_array, framebuffer, resources) -> Pipeline
+.. py:method:: Pipeline.variant(*, vertex_array, framebuffer, resources, vertices=None, instances=None, first=None, mode=None, viewport=None, scissor=None) -> Pipeline
 
     A new pipeline with the same program and state, drawing a different vertex array into a different framebuffer with different resources.
     Nothing is linked, only the resources are checked against the program.
     The framebuffer must have the same formats and multisampling, the vertex array the same locations, formats, strides and divisors.
-    The mode, the state, viewport, scissor, instances and first are copied, ``vertices`` comes from the vertex array. Uniform values start at zero.
+    ``vertices`` and ``mode`` default to the vertex array, ``instances``, ``first``, ``viewport``, ``scissor`` and the state are copied.
+    ``resources=None`` means no resources. Uniform values start at zero.
 
 .. py:attribute:: Pipeline.program
     :type: Program
