@@ -19,7 +19,7 @@ jobs:
           python-version: '3.14'
 
       - name: deps
-        run: python -m pip install -U cibuildwheel==3.4.1 build pip wheel setuptools
+        run: python -m pip install -U cibuildwheel build pip wheel setuptools
 
       - name: sdist
         run: python -m build --sdist --outdir package
@@ -47,7 +47,7 @@ jobs:
           python-version: '3.14'
 
       - name: deps
-        run: python -m pip install -U cibuildwheel==4.3.5
+        run: python -m pip install -U cibuildwheel
 
       - name: wheels
         run: python -m cibuildwheel --platform pyodide --output-dir package
