@@ -598,6 +598,8 @@ def test_texture_multisampled(ctx):
         ctx.texture((64, 64), renderbuffer=True)
     with pytest.raises(TypeError):
         ctx.texture((64, 64), array=2, multisampled=True)
+    with pytest.raises(TypeError, match='integer'):
+        ctx.texture((64, 64), 'r32uint', multisampled=True)
     with pytest.raises(ValueError):
         ctx.texture((64, 64), multisampled=True, data=bytes(64 * 64 * 4))
     with pytest.raises(TypeError, match='multisampled'):

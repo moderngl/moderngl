@@ -3331,6 +3331,11 @@ static Texture * Context_meth_texture(Context * self, PyObject * args, PyObject 
         return NULL;
     }
 
+    if (multisampled && (fmt->clear_type == 'i' || fmt->clear_type == 'u')) {
+        PyErr_Format(PyExc_TypeError, "integer textures cannot be multisampled");
+        return NULL;
+    }
+
     int32_t max_levels = count_mipmaps(width, height);
     if (levels <= 0) {
         levels = max_levels;
