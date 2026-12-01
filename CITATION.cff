@@ -2,7 +2,7 @@ cff-version: 1.2.0
 message: If you use ModernGL in your research, please cite it as below.
 type: software
 title: ModernGL
-abstract: A thin Python layer over OpenGL 3.3 core, that also runs on WebGL2.
+abstract: Modern OpenGL binding for Python, that also runs on WebGL2.
 authors:
   - family-names: Dombi
     given-names: Szabolcs

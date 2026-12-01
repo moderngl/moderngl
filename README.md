@@ -6,7 +6,7 @@
 
 # ModernGL
 
-ModernGL is a thin Python layer over OpenGL 3.3 core. It keeps the OpenGL model, removes the boilerplate and checks what can be checked up front.
+ModernGL is a modern OpenGL binding for Python. It keeps the OpenGL model, removes the boilerplate and checks what can be checked up front.
 No dependencies, the window comes from your own library of choice, and the same code runs in the browser with Pyodide and WebGL2.
 
 ```

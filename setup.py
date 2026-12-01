@@ -15,7 +15,7 @@ if wasm:
 setup(
     name='moderngl',
     version='6.0.1b2',
-    description='ModernGL: a thin Python layer over OpenGL 3.3 core',
+    description='Modern OpenGL binding for Python.',
     long_description=open('README.md').read(),
     long_description_content_type='text/markdown',
     url='https://github.com/moderngl/moderngl',
