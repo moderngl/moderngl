@@ -81,7 +81,7 @@ Framebuffers
 - fbo.clear(r, g, b, a, depth=1.0) becomes framebuffer.clear_color = (r, g, b, a), framebuffer.clear_depth = 1.0, framebuffer.clear(). With several color attachments clear_color is a tuple of values. framebuffer.clear([0]) clears selected attachments.
 - ctx.clear(...) becomes ctx.screen.clear_color = ... then ctx.screen.clear(), but usually you clear your own framebuffer and present.
 - fbo.use() stays and applies framebuffer.viewport and framebuffer.scissor. fbo.scissor = (x, y, w, h) stays, None disables it. ctx.scissor becomes ctx.bound_framebuffer.scissor. Clears and copies ignore the scissor. color_mask is not wrapped, call OpenGL directly and restore.
-- fbo.read(...) becomes reading a texture: render into a texture, resolve if multisampled, texture.read(). Reads return bytes right away, also in the browser. To read without stalling, copy_texture_to_buffer() into a buffer and read it one frame later.
+- fbo.read(...) becomes reading a texture: render into a texture, resolve if multisampled, texture.read(). Reads return bytes right away, also in the browser. To read without stalling, copy_texture_to_buffer() into a buffer and read it one frame later, by then the copy is usually done.
 - ctx.copy_framebuffer(dst, src) becomes ctx.copy_texture(src, dst). Note the source comes first. Copies are 1:1, scaling and flipping is a fullscreen pass.
 
 State

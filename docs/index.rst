@@ -637,7 +637,7 @@ A read waits for the GPU to finish the commands before it.
 
 Rows are bottom-up, video encoders flip them with ``-vf vflip``.
 
-To read without waiting, copy into a buffer and read it one frame later, the copy is done by then.
+To read without waiting, copy into a buffer and read it one frame later, by then the copy is usually done and the read rarely waits.
 ``examples/picking.py`` reads the object under the mouse this way.
 
 .. code::
@@ -1071,7 +1071,7 @@ Texture
 
 .. py:method:: Texture.write(data, size=None, offset=None, layer=None, level=0)
 
-    Write pixels to a region. ``layer=None`` writes every layer or face.
+    Write pixels to a region. ``layer=None`` writes every layer, cubemap faces are layers.
     Rows are aligned to 4 bytes. Renderbuffers and depth textures cannot be written.
 
 .. py:method:: Texture.read(size=None, offset=None, layer=0, level=0) -> bytes
@@ -1081,11 +1081,11 @@ Texture
 
 .. py:method:: Texture.attachment(*, layer=None, level=0) -> tuple
 
-    A single layer, face or level for ``ctx.framebuffer()``.
+    A single layer or level for ``ctx.framebuffer()``, cubemap faces are layers.
 
 .. py:method:: Texture.storage_image(*, layer=None, level=0) -> tuple
 
-    A level, layer or face for ``storage_images``, ``(texture, layer, level)``. No layer binds all layers.
+    A level or layer for ``storage_images``, ``(texture, layer, level)``. No layer binds all layers, cubemap faces are layers.
 
 .. py:method:: Texture.mipmaps()
 
@@ -1254,7 +1254,7 @@ Framebuffer
 .. py:attribute:: Framebuffer.attachments
     :type: tuple
 
-    The attachments as ``(texture, layer or face, level)`` tuples, depth last.
+    The attachments as ``(texture, layer, level)`` tuples, depth last.
 
 .. py:attribute:: Framebuffer.size
     :type: tuple[int, int]
