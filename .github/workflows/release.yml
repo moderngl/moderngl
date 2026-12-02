@@ -27,9 +27,6 @@ jobs:
 
       - name: wheels
         run: python -m cibuildwheel --output-dir package
-        env:
-          CIBW_BUILD: "cp311-* cp312-* cp313-* cp313t-* cp314-* cp314t-*"
-          CIBW_ENABLE: cpython-freethreading
 
       - uses: actions/upload-artifact@v6
         with:
