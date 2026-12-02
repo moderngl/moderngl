@@ -229,14 +229,15 @@ Frames
 
 .. code::
 
-    ctx.start_frame()   # reset the state to defaults, bind the screen
+    ctx.start_frame()   # reset the state to defaults, bind and clear the screen
     ...
     ctx.present(image)  # copy the image to the screen and end the frame
 
-``ctx.start_frame()`` calls ``ctx.reset_state()``.
+``ctx.start_frame(reset=True, clear=True)`` calls ``ctx.reset_state()`` and clears the screen color to zero.
 Use ``ctx.reset_state()`` alone when rendering is not frame oriented, for example headless.
 
-``ctx.end_frame()`` marks the end of submitted work, it flushes for now.
+``ctx.end_frame(clean=True, flush=True)`` binds framebuffer 0, unbinds the framebuffer, program and vertex array caches, disables the state and flushes.
+Swapping with an offscreen framebuffer bound shows a black window on macOS.
 ``ctx.present(image)`` is ``ctx.copy_texture(image, ctx.screen)`` followed by ``ctx.end_frame()``.
 
 Shaders

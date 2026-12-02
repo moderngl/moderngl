@@ -1854,7 +1854,17 @@ def test_frame(ctx):
     assert ctx.bound_program is None
     assert ctx.bound_framebuffer is ctx.screen
     assert (ctx.depth_test, ctx.cull_face) == (False, None)
+    fbo = ctx.framebuffer([ctx.texture((4, 4), 'rgba8unorm')])
+    fbo.use()
+    program.use()
+    ctx.depth_test = True
     ctx.end_frame()
+    assert ctx.bound_program is None
+    assert ctx.bound_framebuffer is None
+    assert ctx.depth_test is False
+    ctx.start_frame(reset=False, clear=False)
+    ctx.end_frame(clean=False, flush=False)
+    ctx.release(fbo)
     ctx.release(program)
 
 

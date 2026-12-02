@@ -5523,12 +5523,80 @@ static PyObject * Context_meth_reset_state(Context * self, PyObject * args) {
     Py_RETURN_NONE;
 }
 
-static PyObject * Context_meth_start_frame(Context * self, PyObject * args) {
-    return Context_meth_reset_state(self, args);
+static PyObject * Context_meth_start_frame(Context * self, PyObject * args, PyObject * kwargs) {
+    static char * keywords[] = {"reset", "clear", NULL};
+
+    int reset = 1;
+    int clear = 1;
+
+    if (!PyArg_ParseTupleAndKeywords(args, kwargs, "|pp", keywords, &reset, &clear)) {
+        return NULL;
+    }
+
+    if (reset) {
+        Py_DECREF(Context_meth_reset_state(self, NULL));
+    }
+
+    if (clear) {
+        const float zeros[4] = {0.0f, 0.0f, 0.0f, 0.0f};
+        glBindFramebuffer(GL_DRAW_FRAMEBUFFER, 0);
+        suspend_scissor(self);
+        glClearBufferfv(GL_COLOR, 0, zeros);
+        resume_scissor(self);
+        restore_framebuffer(self);
+    }
+
+    glEnable(GL_PRIMITIVE_RESTART);
+    glEnable(GL_PROGRAM_POINT_SIZE);
+    glEnable(GL_TEXTURE_CUBE_MAP_SEAMLESS);
+    Py_RETURN_NONE;
 }
 
-static PyObject * Context_meth_end_frame(Context * self, PyObject * args) {
-    glFlush();
+static void end_frame(Context * self, int clean, int flush) {
+    if (clean) {
+        Py_CLEAR(self->bound_framebuffer);
+        glBindFramebuffer(GL_FRAMEBUFFER, 0);
+
+        Py_CLEAR(self->bound_program);
+        Py_CLEAR(self->bound_vertex_array);
+        glUseProgram(0);
+        glBindVertexArray(0);
+
+        glActiveTexture(GL_TEXTURE0);
+
+        self->depth_test = 0;
+        self->cull_face = 0;
+        glDisable(GL_CULL_FACE);
+        glDisable(GL_DEPTH_TEST);
+        glDisable(GL_STENCIL_TEST);
+        glDisable(GL_BLEND);
+
+        self->scissor_test = 0;
+        memset(&self->polygon_offset, 0, sizeof(self->polygon_offset));
+        glDisable(GL_SCISSOR_TEST);
+        glDisable(GL_POLYGON_OFFSET_FILL);
+
+        glDisable(GL_PRIMITIVE_RESTART);
+        glDisable(GL_PROGRAM_POINT_SIZE);
+        glDisable(GL_TEXTURE_CUBE_MAP_SEAMLESS);
+    }
+
+    if (flush) {
+        glFlush();
+    }
+}
+
+static PyObject * Context_meth_end_frame(Context * self, PyObject * args, PyObject * kwargs) {
+    static char * keywords[] = {"clean", "flush", NULL};
+
+    int clean = 1;
+    int flush = 1;
+
+    if (!PyArg_ParseTupleAndKeywords(args, kwargs, "|pp", keywords, &clean, &flush)) {
+        return NULL;
+    }
+
+    end_frame(self, clean, flush);
     Py_RETURN_NONE;
 }
 
@@ -5542,7 +5610,8 @@ static PyObject * Context_meth_present(Context * self, PyObject * arg) {
         return NULL;
     }
     Py_DECREF(res);
-    return Context_meth_end_frame(self, NULL);
+    end_frame(self, 1, 1);
+    Py_RETURN_NONE;
 }
 
 static PyObject * release_object(Context * self, PyObject * arg) {
@@ -7433,8 +7502,8 @@ static PyMethodDef Context_methods[] = {
     {"gc", (PyCFunction)Context_meth_gc, METH_NOARGS, NULL},
     {"debug", (PyCFunction)Context_meth_debug, METH_NOARGS, NULL},
     {"source", (PyCFunction)Context_meth_source, METH_O, NULL},
-    {"start_frame", (PyCFunction)Context_meth_start_frame, METH_NOARGS, NULL},
-    {"end_frame", (PyCFunction)Context_meth_end_frame, METH_NOARGS, NULL},
+    {"start_frame", (PyCFunction)Context_meth_start_frame, METH_VARARGS | METH_KEYWORDS, NULL},
+    {"end_frame", (PyCFunction)Context_meth_end_frame, METH_VARARGS | METH_KEYWORDS, NULL},
     {"present", (PyCFunction)Context_meth_present, METH_O, NULL},
     {"copy_buffer", (PyCFunction)Context_meth_copy_buffer, METH_VARARGS | METH_KEYWORDS, NULL},
     {"copy_texture", (PyCFunction)Context_meth_copy_texture, METH_VARARGS | METH_KEYWORDS, NULL},
