@@ -17,7 +17,6 @@ enum {
     GL_COLOR_BUFFER_BIT = 0x00004000,
     GL_COMPARE_REF_TO_TEXTURE = 0x884E,
     GL_COMPILE_STATUS = 0x8B81,
-    GL_COMPRESSED_TEXTURE_FORMATS = 0x86A3,
     GL_COMPUTE_SHADER = 0x91B9,
     GL_COPY_READ_BUFFER = 0x8F36,
     GL_COPY_WRITE_BUFFER = 0x8F37,
@@ -897,6 +896,7 @@ extern void glGetUniformfv(uint32_t program, int32_t location, float * params) _
 extern void glGetUniformiv(uint32_t program, int32_t location, int32_t * params) __asm__("moderngl_glGetUniformiv");
 extern void glGetUniformuiv(uint32_t program, int32_t location, uint32_t * params) __asm__("moderngl_glGetUniformuiv");
 extern uint8_t glIsEnabled(uint32_t cap) __asm__("moderngl_glIsEnabled");
+extern int32_t webgl_compression(void) __asm__("moderngl_compression");
 extern void glLinkProgram(uint32_t program) __asm__("moderngl_glLinkProgram");
 extern void glPolygonOffset(float factor, float units) __asm__("moderngl_glPolygonOffset");
 extern void glPrimitiveRestartIndex(uint32_t index) __asm__("moderngl_glPrimitiveRestartIndex");
@@ -984,11 +984,11 @@ static const char webgl_js[] =
     "  gl.getExtension('EXT_color_buffer_float');\n"
     "  gl.getExtension('EXT_float_blend');\n"
     "  const anisotropic = gl.getExtension('EXT_texture_filter_anisotropic');\n"
-    "  gl.getExtension('WEBGL_compressed_texture_s3tc');\n"
-    "  gl.getExtension('EXT_texture_compression_rgtc');\n"
-    "  gl.getExtension('EXT_texture_compression_bptc');\n"
-    "  gl.getExtension('WEBGL_compressed_texture_etc');\n"
-    "  gl.getExtension('WEBGL_compressed_texture_astc');\n"
+    "  const compression = (gl.getExtension('WEBGL_compressed_texture_s3tc') \? 1 : 0)\n"
+    "    | (gl.getExtension('EXT_texture_compression_rgtc') \? 2 : 0)\n"
+    "    | (gl.getExtension('EXT_texture_compression_bptc') \? 4 : 0)\n"
+    "    | (gl.getExtension('WEBGL_compressed_texture_etc') \? 8 : 0)\n"
+    "    | (gl.getExtension('WEBGL_compressed_texture_astc') \? 16 : 0);\n"
     "  const decoder = new TextDecoder();\n"
     "  const encoder = new TextEncoder();\n"
     "\n"
@@ -1186,6 +1186,7 @@ static const char webgl_js[] =
     "    moderngl_glGetBufferSubData: (target, offset, size, data) => gl.getBufferSubData(target, offset, wasm.HEAPU8, data, size),\n"
     "    moderngl_glGetFloatv: (pname, data) => setValues(wasm.HEAPF32, data, pname === 0x84FF && !anisotropic \? 1 : gl.getParameter(pname)),\n"
     "    moderngl_glGetIntegeri_v: (target, index, data) => setIntegers(data, getParameter(gl.getIndexedParameter(target, index))),\n"
+    "    moderngl_compression: () => compression,\n"
     "    moderngl_glGetIntegerv: (pname, data) => setIntegers(data, getParameter(gl.getParameter(pname))),\n"
     "    moderngl_glGetProgramInfoLog: (program, bufSize, length, log) => setString(log, bufSize, length, gl.getProgramInfoLog(get(program))),\n"
     "    moderngl_glGetProgramiv: (program, pname, params) => setIntegers(params, gl.getProgramParameter(get(program), pname)),\n"

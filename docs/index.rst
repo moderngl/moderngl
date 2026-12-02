@@ -1311,7 +1311,8 @@ Pipeline
     A new pipeline with the same program and state, drawing a different vertex array into a different framebuffer with different resources.
     Nothing is linked, only the resources are checked against the program.
     The framebuffer must have the same formats and multisampling, the vertex array the same locations, formats, strides and divisors.
-    ``vertices`` and ``mode`` default to the vertex array, ``instances``, ``first``, ``viewport``, ``scissor`` and the state are copied.
+    ``vertices`` defaults to the vertex array, or to the pipeline's when the vertex array has none.
+    ``mode``, ``instances``, ``first``, ``viewport``, ``scissor`` and the state are copied.
     ``resources=None`` means no resources. Uniform values start at zero.
 
 .. py:attribute:: Pipeline.program

@@ -2,11 +2,11 @@
   gl.getExtension('EXT_color_buffer_float');
   gl.getExtension('EXT_float_blend');
   const anisotropic = gl.getExtension('EXT_texture_filter_anisotropic');
-  gl.getExtension('WEBGL_compressed_texture_s3tc');
-  gl.getExtension('EXT_texture_compression_rgtc');
-  gl.getExtension('EXT_texture_compression_bptc');
-  gl.getExtension('WEBGL_compressed_texture_etc');
-  gl.getExtension('WEBGL_compressed_texture_astc');
+  const compression = (gl.getExtension('WEBGL_compressed_texture_s3tc') ? 1 : 0)
+    | (gl.getExtension('EXT_texture_compression_rgtc') ? 2 : 0)
+    | (gl.getExtension('EXT_texture_compression_bptc') ? 4 : 0)
+    | (gl.getExtension('WEBGL_compressed_texture_etc') ? 8 : 0)
+    | (gl.getExtension('WEBGL_compressed_texture_astc') ? 16 : 0);
   const decoder = new TextDecoder();
   const encoder = new TextEncoder();
 
@@ -204,6 +204,7 @@ precision highp usampler2DArray;`;
     moderngl_glGetBufferSubData: (target, offset, size, data) => gl.getBufferSubData(target, offset, wasm.HEAPU8, data, size),
     moderngl_glGetFloatv: (pname, data) => setValues(wasm.HEAPF32, data, pname === 0x84FF && !anisotropic ? 1 : gl.getParameter(pname)),
     moderngl_glGetIntegeri_v: (target, index, data) => setIntegers(data, getParameter(gl.getIndexedParameter(target, index))),
+    moderngl_compression: () => compression,
     moderngl_glGetIntegerv: (pname, data) => setIntegers(data, getParameter(gl.getParameter(pname))),
     moderngl_glGetProgramInfoLog: (program, bufSize, length, log) => setString(log, bufSize, length, gl.getProgramInfoLog(get(program))),
     moderngl_glGetProgramiv: (program, pname, params) => setIntegers(params, gl.getProgramParameter(get(program), pname)),

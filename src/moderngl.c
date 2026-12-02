@@ -2082,7 +2082,9 @@ static PyObject * read_texture(
     PyObject * data = PyBytes_FromStringAndSize(NULL, size);
     memset(PyBytes_AsString(data), 0, (size_t)size);
     glBindFramebuffer(GL_READ_FRAMEBUFFER, framebuffer);
-    glReadPixels(region.x, region.y, region.width, region.height, self->fmt->format, self->fmt->type, PyBytes_AsString(data));
+    glReadPixels(
+        region.x, region.y, region.width, region.height, self->fmt->format, self->fmt->type, PyBytes_AsString(data)
+    );
     glBindFramebuffer(GL_READ_FRAMEBUFFER, 0);
 
     if (temporary) {
@@ -2155,7 +2157,8 @@ static PyObject * Texture_meth_write(Texture * self, PyObject * args, PyObject *
         return NULL;
     }
 
-    if (self->fmt->block && (x || y || width != least_one(self->width >> level) || height != least_one(self->height >> level))) {
+    int partial = x || y || width != least_one(self->width >> level) || height != least_one(self->height >> level);
+    if (self->fmt->block && partial) {
         PyErr_Format(PyExc_ValueError, "compressed textures can only be written a full level at a time");
         return NULL;
     }
@@ -2202,14 +2205,20 @@ static PyObject * Texture_meth_write(Texture * self, PyObject * args, PyObject *
             } else {
                 for (int32_t i = 0; i < 6; ++i) {
                     uint32_t face = GL_TEXTURE_CUBE_MAP_POSITIVE_X + i;
-                    glCompressedTexSubImage2D(face, level, 0, 0, width, height, fmt->internal_format, stride, ptr + stride * i);
+                    glCompressedTexSubImage2D(
+                        face, level, 0, 0, width, height, fmt->internal_format, stride, ptr + stride * i
+                    );
                 }
             }
         } else if (self->array) {
             if (layer_arg != Py_None) {
-                glCompressedTexSubImage3D(self->target, level, 0, 0, layer, width, height, 1, fmt->internal_format, stride, ptr);
+                glCompressedTexSubImage3D(
+                    self->target, level, 0, 0, layer, width, height, 1, fmt->internal_format, stride, ptr
+                );
             } else {
-                glCompressedTexSubImage3D(self->target, level, 0, 0, 0, width, height, self->array, fmt->internal_format, data_size, ptr);
+                glCompressedTexSubImage3D(
+                    self->target, level, 0, 0, 0, width, height, self->array, fmt->internal_format, data_size, ptr
+                );
             }
         } else {
             glCompressedTexSubImage2D(self->target, level, 0, 0, width, height, fmt->internal_format, stride, ptr);
@@ -2471,7 +2480,9 @@ static PyObject * Resources_get_storage_images(Resources * self, void * closure)
     return res;
 }
 
-static PyObject * draw_vertex_array(VertexArray * self, uint32_t mode, int32_t first, int32_t vertices, int32_t instances) {
+static PyObject * draw_vertex_array(
+    VertexArray * self, uint32_t mode, int32_t first, int32_t vertices, int32_t instances
+) {
     if (!self->ctx->bound_program) {
         PyErr_Format(PyExc_RuntimeError, "no program is bound, call program.use() first");
         return NULL;
@@ -3366,9 +3377,14 @@ static Sampler * Context_meth_sampler(Context * self, PyObject * args, PyObject 
         return NULL;
     }
 
-    int nearest = texture->fmt->clear_type == 'i' || texture->fmt->clear_type == 'u' || (!texture->fmt->color && !compare_func_arg);
+    int integer = texture->fmt->clear_type == 'i' || texture->fmt->clear_type == 'u';
+    int nearest = integer || (!texture->fmt->color && !compare_func_arg);
+    int mipmapped = texture->level_count > 1;
+    if (!min_filter_arg && nearest) {
+        min_filter_arg = mipmapped ? "nearest_mipmap_nearest" : "nearest";
+    }
     if (!min_filter_arg) {
-        min_filter_arg = nearest ? (texture->level_count > 1 ? "nearest_mipmap_nearest" : "nearest") : (texture->level_count > 1 ? "linear_mipmap_linear" : "linear");
+        min_filter_arg = mipmapped ? "linear_mipmap_linear" : "linear";
     }
     if (!mag_filter_arg) {
         mag_filter_arg = nearest ? "nearest" : "linear";
@@ -4717,7 +4733,8 @@ static int same_vertex_layout(VertexArray * a, VertexArray * b) {
 
 static Pipeline * Pipeline_meth_variant(Pipeline * self, PyObject * args, PyObject * kwargs) {
     static char * keywords[] = {
-        "vertex_array", "framebuffer", "resources", "vertices", "instances", "first", "mode", "viewport", "scissor", NULL,
+        "vertex_array", "framebuffer", "resources", "vertices", "instances", "first", "mode", "viewport",
+        "scissor", NULL,
     };
 
     Context * ctx = self->ctx;
@@ -4766,15 +4783,17 @@ static Pipeline * Pipeline_meth_variant(Pipeline * self, PyObject * args, PyObje
         return NULL;
     }
 
-    int32_t vertices = vertices_arg != Py_None ? (int32_t)PyLong_AsLong(vertices_arg) : vertex_array->vertices;
+    int32_t vertices = vertex_array->vertices ? vertex_array->vertices : self->vertices;
+    vertices = vertices_arg != Py_None ? (int32_t)PyLong_AsLong(vertices_arg) : vertices;
 
     if (vertices < 0 || instances < 0 || first < 0) {
         PyErr_Format(PyExc_ValueError, "vertices, instances and first must not be negative");
         return NULL;
     }
 
-    uint32_t mode = 0;
-    if (!parse_mode(vertex_array, mode_arg, &mode)) {
+    uint32_t mode = self->mode;
+    if (mode_arg && !get_named_value(modes, mode_arg, &mode)) {
+        PyErr_Format(PyExc_ValueError, "invalid mode \"%s\"", mode_arg);
         return NULL;
     }
 
@@ -4807,7 +4826,9 @@ static Pipeline * Pipeline_meth_variant(Pipeline * self, PyObject * args, PyObje
     res->blend = self->blend;
     res->stencil = self->stencil;
 
-    if ((viewport_arg && Pipeline_set_viewport(res, viewport_arg, NULL)) || (scissor_arg && Pipeline_set_scissor(res, scissor_arg, NULL))) {
+    int failed = viewport_arg && Pipeline_set_viewport(res, viewport_arg, NULL);
+    failed = failed || (scissor_arg && Pipeline_set_scissor(res, scissor_arg, NULL));
+    if (failed) {
         release_shared_program(ctx, res->program);
         Py_DECREF(res);
         return NULL;
@@ -6265,30 +6286,12 @@ static Context * create_context(PyObject * self) {
         res->has_storage_buffers = 0;
         res->has_draw_indirect = 0;
         int8_t has_anisotropy = 1;
-        int8_t has_bc = 0;
-        int8_t has_rgtc = 0;
-        int8_t has_bptc = 0;
-        int8_t has_etc2 = 0;
-        int8_t has_astc = 0;
-        int32_t compressed_formats[256] = {0};
-        glGetIntegerv(GL_COMPRESSED_TEXTURE_FORMATS, compressed_formats);
-        for (int32_t i = 0; i < 256; ++i) {
-            if (compressed_formats[i] == 0x83F1) {
-                has_bc = 1;
-            }
-            if (compressed_formats[i] == 0x8DBB) {
-                has_rgtc = 1;
-            }
-            if (compressed_formats[i] == 0x8E8C) {
-                has_bptc = 1;
-            }
-            if (compressed_formats[i] == 0x9274) {
-                has_etc2 = 1;
-            }
-            if (compressed_formats[i] == 0x93B0) {
-                has_astc = 1;
-            }
-        }
+        int32_t compression = webgl_compression();
+        int8_t has_bc = (compression & 1) != 0;
+        int8_t has_rgtc = (compression & 2) != 0;
+        int8_t has_bptc = (compression & 4) != 0;
+        int8_t has_etc2 = (compression & 8) != 0;
+        int8_t has_astc = (compression & 16) != 0;
 #else
         int8_t has_compute_shader = 0;
         int8_t has_shader_image_load_store = 0;
@@ -6801,7 +6804,9 @@ static const int32_t etc_modifiers[8][2] = {
     {2, 8}, {5, 17}, {9, 29}, {13, 42}, {18, 60}, {24, 80}, {33, 106}, {47, 183},
 };
 
-static int64_t etc_subblock(const int32_t (* px)[4], const int32_t * members, const int32_t * base, int32_t * table, int32_t * indices) {
+static int64_t etc_subblock(
+    const int32_t (* px)[4], const int32_t * members, const int32_t * base, int32_t * table, int32_t * indices
+) {
     int64_t best_error = INT64_MAX;
     for (int32_t t = 0; t < 8; ++t) {
         const int32_t mods[4] = {etc_modifiers[t][0], etc_modifiers[t][1], -etc_modifiers[t][0], -etc_modifiers[t][1]};

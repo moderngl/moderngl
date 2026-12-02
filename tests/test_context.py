@@ -2773,7 +2773,7 @@ def test_pipeline_variant(ctx):
     base['scale'] = 1.0
     variant = base.variant(vertex_array=ctx.empty_vertex_array, framebuffer=fbo_b, resources=ctx.resources(uniform_buffers={0: blue}))
     assert variant.program is base.program
-    assert variant.vertices == ctx.empty_vertex_array.vertices
+    assert variant.vertices == 3
     variant.vertices = 3
     fbo_a.clear()
     fbo_b.clear()
@@ -2927,3 +2927,35 @@ def test_sampler_anisotropy(ctx):
         assert value.value == expected
         ctx.release(sampler)
     ctx.release(texture)
+
+
+def test_pipeline_variant_mode(ctx):
+    ctx.shaders['white.frag'] = '''
+        #version 330 core
+        layout (location = 0) out vec4 out_color;
+        void main() {
+            out_color = vec4(1.0);
+        }
+    '''
+    color_a = ctx.texture((4, 4), 'rgba8unorm')
+    color_b = ctx.texture((4, 4), 'rgba8unorm')
+    fbo_a = ctx.framebuffer([color_a])
+    fbo_b = ctx.framebuffer([color_b])
+    base = ctx.pipeline(
+        'fullscreen.vert',
+        'white.frag',
+        vertex_array=ctx.empty_vertex_array,
+        framebuffer=fbo_a,
+        vertices=3,
+        mode='points',
+    )
+    variant = base.variant(vertex_array=ctx.empty_vertex_array, framebuffer=fbo_b, resources=None)
+    triangles = base.variant(vertex_array=ctx.empty_vertex_array, framebuffer=fbo_b, resources=None, mode='triangles')
+    fbo_a.clear()
+    fbo_b.clear()
+    base.run()
+    variant.run()
+    assert color_a.read() == color_b.read() != b'\xff' * 64
+    fbo_b.clear()
+    triangles.run()
+    assert color_b.read() == b'\xff' * 64
