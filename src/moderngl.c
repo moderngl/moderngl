@@ -151,7 +151,6 @@ typedef struct ModuleState {
     PyTypeObject * Resources_type;
     PyTypeObject * Pipeline_type;
     PyTypeObject * ComputeShader_type;
-    PyTypeObject * ReadRequest_type;
     PyTypeObject * HeadlessContext_type;
 } ModuleState;
 
@@ -336,15 +335,6 @@ typedef struct ComputeShader {
     int32_t uniform_count;
     int32_t group_count[3];
 } ComputeShader;
-
-typedef struct ReadRequest {
-    PyObject_HEAD
-    Context * ctx;
-    PyObject * data;
-    void * sync;
-    uint32_t buffer;
-    int32_t size;
-} ReadRequest;
 
 struct Context {
     PyObject_HEAD
@@ -1176,7 +1166,7 @@ static void attach_texture(uint32_t attachment, Texture * texture, int32_t layer
 
 static uint32_t face_framebuffer(Texture * texture, int32_t layer, int32_t level) {
     if (texture->fmt->block) {
-        PyErr_Format(PyExc_TypeError, "compressed textures have no framebuffer");
+        PyErr_Format(PyExc_TypeError, "compressed textures cannot be read or copied");
         return 0;
     }
 
@@ -1783,50 +1773,7 @@ static int get_binding(PyObject * bindings, const char * name, int32_t limit, in
     return *binding >= 0 && *binding < limit;
 }
 
-static ReadRequest * new_read_request(Context * ctx, uint32_t buffer, int32_t size) {
-    ReadRequest * res = PyObject_New(ReadRequest, ctx->module_state->ReadRequest_type);
-    if (!res) {
-        return NULL;
-    }
-    res->ctx = (Context *)Py_NewRef(ctx);
-    res->data = NULL;
-    res->sync = glFenceSync(GL_SYNC_GPU_COMMANDS_COMPLETE, 0);
-    res->buffer = buffer;
-    res->size = size;
-    glFlush();
-    return res;
-}
-
-static int direct_read(void) {
-#ifdef EXTERN_GL
-    return 0;
-#else
-    return 1;
-#endif
-}
-
-static ReadRequest * finished_read_request(Context * ctx, PyObject * data) {
-    ReadRequest * res = PyObject_New(ReadRequest, ctx->module_state->ReadRequest_type);
-    if (!res) {
-        return NULL;
-    }
-    res->ctx = (Context *)Py_NewRef(ctx);
-    res->data = data;
-    res->sync = NULL;
-    res->buffer = 0;
-    res->size = (int32_t)PyBytes_Size(data);
-    return res;
-}
-
-static uint32_t new_staging_buffer(uint32_t target, int32_t size) {
-    uint32_t buffer = 0;
-    glGenBuffers(1, &buffer);
-    glBindBuffer(target, buffer);
-    glBufferData(target, (intptr_t)size, NULL, GL_STREAM_READ);
-    return buffer;
-}
-
-static ReadRequest * read_buffer(Buffer * self, PyObject * size_arg, int32_t offset) {
+static PyObject * read_buffer(Buffer * self, PyObject * size_arg, int32_t offset) {
     if (offset < 0 || offset > self->size) {
         PyErr_Format(PyExc_ValueError, "invalid offset");
         return NULL;
@@ -1847,20 +1794,11 @@ static ReadRequest * read_buffer(Buffer * self, PyObject * size_arg, int32_t off
         return NULL;
     }
 
-    if (direct_read()) {
-        PyObject * data = PyBytes_FromStringAndSize(NULL, size);
-        glBindBuffer(GL_COPY_READ_BUFFER, self->buffer);
-        glGetBufferSubData(GL_COPY_READ_BUFFER, (intptr_t)offset, (intptr_t)size, PyBytes_AsString(data));
-        glBindBuffer(GL_COPY_READ_BUFFER, 0);
-        return finished_read_request(self->ctx, data);
-    }
-
-    uint32_t staging = new_staging_buffer(GL_COPY_WRITE_BUFFER, size);
+    PyObject * data = PyBytes_FromStringAndSize(NULL, size);
     glBindBuffer(GL_COPY_READ_BUFFER, self->buffer);
-    glCopyBufferSubData(GL_COPY_READ_BUFFER, GL_COPY_WRITE_BUFFER, (intptr_t)offset, 0, (intptr_t)size);
+    glGetBufferSubData(GL_COPY_READ_BUFFER, (intptr_t)offset, (intptr_t)size, PyBytes_AsString(data));
     glBindBuffer(GL_COPY_READ_BUFFER, 0);
-    glBindBuffer(GL_COPY_WRITE_BUFFER, 0);
-    return new_read_request(self->ctx, staging, size);
+    return data;
 }
 
 static PyObject * Buffer_meth_write(Buffer * self, PyObject * args, PyObject * kwargs) {
@@ -1925,7 +1863,7 @@ static PyObject * Buffer_meth_read(Buffer * self, PyObject * args, PyObject * kw
         return NULL;
     }
 
-    return (PyObject *)read_buffer(self, size_arg, offset);
+    return read_buffer(self, size_arg, offset);
 }
 
 static PyObject * Buffer_meth_bind(Buffer * self, PyObject * args, PyObject * kwargs) {
@@ -2105,9 +2043,14 @@ static PyObject * Buffer_meth_use(Buffer * self, PyObject * args, PyObject * kwa
     Py_RETURN_NONE;
 }
 
-static ReadRequest * read_texture(
+static PyObject * read_texture(
     Texture * self, PyObject * size_arg, PyObject * offset_arg, int32_t layer, int32_t level
 ) {
+    if (self->fmt->block) {
+        PyErr_Format(PyExc_TypeError, "compressed textures cannot be read");
+        return NULL;
+    }
+
     if (self->multisampled) {
         PyErr_Format(PyExc_TypeError, "cannot read multisampled textures");
         return NULL;
@@ -2136,29 +2079,17 @@ static ReadRequest * read_texture(
         return NULL;
     }
 
-    int direct = direct_read();
-    PyObject * data = direct ? PyBytes_FromStringAndSize(NULL, size) : NULL;
-    if (direct) {
-        memset(PyBytes_AsString(data), 0, (size_t)size);
-    }
-    uint32_t staging = direct ? 0 : new_staging_buffer(GL_PIXEL_PACK_BUFFER, size);
+    PyObject * data = PyBytes_FromStringAndSize(NULL, size);
+    memset(PyBytes_AsString(data), 0, (size_t)size);
     glBindFramebuffer(GL_READ_FRAMEBUFFER, framebuffer);
-    glReadPixels(
-        region.x, region.y, region.width, region.height, self->fmt->format,
-        self->fmt->type, direct ? PyBytes_AsString(data) : NULL
-    );
+    glReadPixels(region.x, region.y, region.width, region.height, self->fmt->format, self->fmt->type, PyBytes_AsString(data));
     glBindFramebuffer(GL_READ_FRAMEBUFFER, 0);
-    glBindBuffer(GL_PIXEL_PACK_BUFFER, 0);
 
     if (temporary) {
         glDeleteFramebuffers(1, &framebuffer);
     }
 
-    if (direct) {
-        return finished_read_request(self->ctx, data);
-    }
-
-    return new_read_request(self->ctx, staging, size);
+    return data;
 }
 
 static PyObject * Texture_meth_write(Texture * self, PyObject * args, PyObject * kwargs) {
@@ -2320,7 +2251,7 @@ static PyObject * Texture_meth_read(Texture * self, PyObject * args, PyObject * 
         return NULL;
     }
 
-    return (PyObject *)read_texture(self, size_arg, offset_arg, layer, level);
+    return read_texture(self, size_arg, offset_arg, layer, level);
 }
 
 static PyObject * storage_image_view(Texture * texture, int32_t layer, int32_t level) {
@@ -3118,59 +3049,6 @@ static int Pipeline_set_scissor(Pipeline * self, PyObject * value, void * closur
     return 0;
 }
 
-static int read_request_ready(ReadRequest * self, uint64_t timeout) {
-    uint32_t status = glClientWaitSync(self->sync, GL_SYNC_FLUSH_COMMANDS_BIT, timeout);
-    if (status == GL_WAIT_FAILED) {
-        PyErr_Format(PyExc_RuntimeError, "the read failed");
-        return -1;
-    }
-    return status == GL_ALREADY_SIGNALED || status == GL_CONDITION_SATISFIED;
-}
-
-static PyObject * ReadRequest_meth_is_ready(ReadRequest * self, PyObject * args) {
-    if (self->data) {
-        Py_RETURN_TRUE;
-    }
-    int ready = read_request_ready(self, 0);
-    if (ready < 0) {
-        return NULL;
-    }
-    return PyBool_FromLong(ready);
-}
-
-static PyObject * ReadRequest_meth_wait(ReadRequest * self, PyObject * args) {
-    if (self->data) {
-        return Py_NewRef(self->data);
-    }
-
-    int ready = read_request_ready(self, 0);
-
-#ifdef EXTERN_GL
-    if (!ready) {
-        PyErr_Format(PyExc_RuntimeError, "the read is not ready yet, wait() cannot block in the browser, poll is_ready() once per frame");
-        return NULL;
-    }
-#else
-    while (!ready) {
-        ready = read_request_ready(self, 1000000000);
-    }
-#endif
-
-    if (ready < 0) {
-        return NULL;
-    }
-
-    self->data = PyBytes_FromStringAndSize(NULL, self->size);
-    glBindBuffer(GL_COPY_READ_BUFFER, self->buffer);
-    glGetBufferSubData(GL_COPY_READ_BUFFER, 0, (intptr_t)self->size, PyBytes_AsString(self->data));
-    glBindBuffer(GL_COPY_READ_BUFFER, 0);
-    glDeleteBuffers(1, &self->buffer);
-    glDeleteSync(self->sync);
-    self->buffer = 0;
-    self->sync = NULL;
-    return Py_NewRef(self->data);
-}
-
 static PyObject * HeadlessContext_meth_load_opengl_function(HeadlessContext * self, PyObject * arg) {
     const char * name = PyUnicode_AsUTF8(arg);
     if (!name) {
@@ -3183,7 +3061,7 @@ static PyObject * HeadlessContext_meth_release(HeadlessContext * self, PyObject 
     if (!self->handles[0]) {
         Py_RETURN_NONE;
     }
-    if (thread_context) {
+    if (thread_context && thread_context->module_state == self->module_state) {
         Py_DECREF(release_context(thread_context));
     }
     headless_release(self->handles);
@@ -5285,6 +5163,11 @@ static PyObject * Context_meth_copy_texture(Context * self, PyObject * args, PyO
     int32_t dst_width = dst_texture ? dst_texture->width : dst_framebuffer->width;
     int32_t dst_height = dst_texture ? dst_texture->height : dst_framebuffer->height;
 
+    if (src->fmt->block || (dst_texture && dst_texture->fmt->block)) {
+        PyErr_Format(PyExc_TypeError, "compressed textures cannot be copied");
+        return NULL;
+    }
+
     if (dst_texture == src) {
         PyErr_Format(PyExc_ValueError, "src and dst are the same");
         return NULL;
@@ -5482,6 +5365,11 @@ static PyObject * Context_meth_copy_texture_to_buffer(Context * self, PyObject *
 
     if (dst->target == GL_ELEMENT_ARRAY_BUFFER) {
         PyErr_Format(PyExc_TypeError, "textures cannot be copied to index buffers");
+        return NULL;
+    }
+
+    if (src->fmt->block) {
+        PyErr_Format(PyExc_TypeError, "compressed textures cannot be copied");
         return NULL;
     }
 
@@ -6347,7 +6235,9 @@ static Context * create_context(PyObject * self) {
         return NULL;
     }
 
-    if (thread_context) {
+    if (thread_context && thread_context->module_state != module_state) {
+        PyErr_Format(PyExc_RuntimeError, "this thread already has a context of another interpreter");
+    } else if (thread_context) {
         PyErr_Format(PyExc_RuntimeError, "the context is already created");
     } else {
         res = PyObject_New(Context, module_state->Context_type);
@@ -6558,6 +6448,10 @@ static Context * create_context(PyObject * self) {
 }
 
 static PyObject * meth_get_context(PyObject * self, PyObject * args) {
+    if (thread_context && thread_context->module_state != PyModule_GetState(self)) {
+        PyErr_Format(PyExc_RuntimeError, "this thread already has a context of another interpreter");
+        return NULL;
+    }
     if (thread_context) {
         return Py_NewRef(thread_context);
     }
@@ -7295,14 +7189,6 @@ static void Framebuffer_dealloc(Framebuffer * self) {
     Py_DECREF(type);
 }
 
-static void ReadRequest_dealloc(ReadRequest * self) {
-    PyTypeObject * type = Py_TYPE(self);
-    Py_XDECREF(self->data);
-    Py_DECREF(self->ctx);
-    PyObject_Del(self);
-    Py_DECREF(type);
-}
-
 static void Pipeline_dealloc(Pipeline * self) {
     PyTypeObject * type = Py_TYPE(self);
     PyMem_Free(self->uniform_data);
@@ -7494,17 +7380,6 @@ static PyMethodDef Pipeline_methods[] = {
     {0},
 };
 
-static PyMethodDef ReadRequest_methods[] = {
-    {"is_ready", (PyCFunction)ReadRequest_meth_is_ready, METH_NOARGS, NULL},
-    {"wait", (PyCFunction)ReadRequest_meth_wait, METH_NOARGS, NULL},
-    {0},
-};
-
-static PyMemberDef ReadRequest_members[] = {
-    {"size", Py_T_INT, offsetof(ReadRequest, size), Py_READONLY, NULL},
-    {0},
-};
-
 static PyMemberDef Pipeline_members[] = {
     {"program", Py_T_OBJECT_EX, offsetof(Pipeline, program), Py_READONLY, NULL},
     {"vertex_array", Py_T_OBJECT_EX, offsetof(Pipeline, vertex_array), Py_READONLY, NULL},
@@ -7688,13 +7563,6 @@ static PyType_Slot ComputeShader_slots[] = {
     {0},
 };
 
-static PyType_Slot ReadRequest_slots[] = {
-    {Py_tp_methods, ReadRequest_methods},
-    {Py_tp_members, ReadRequest_members},
-    {Py_tp_dealloc, (void *)ReadRequest_dealloc},
-    {0},
-};
-
 static PyType_Slot Context_slots[] = {
     {Py_tp_methods, Context_methods},
     {Py_tp_getset, Context_getset},
@@ -7716,7 +7584,6 @@ static PyType_Spec Program_spec = TYPE_SPEC(Program);
 static PyType_Spec Framebuffer_spec = TYPE_SPEC(Framebuffer);
 static PyType_Spec Pipeline_spec = TYPE_SPEC(Pipeline);
 static PyType_Spec ComputeShader_spec = TYPE_SPEC(ComputeShader);
-static PyType_Spec ReadRequest_spec = TYPE_SPEC(ReadRequest);
 static PyType_Spec Context_spec = TYPE_SPEC(Context);
 
 static PyTypeObject * add_type(PyObject * self, PyType_Spec * spec) {
@@ -7763,9 +7630,6 @@ static int module_exec(PyObject * self) {
     }
 
     if (!(state->ComputeShader_type = add_type(self, &ComputeShader_spec))) {
-        return -1;
-    }
-    if (!(state->ReadRequest_type = add_type(self, &ReadRequest_spec))) {
         return -1;
     }
     if (!(state->HeadlessContext_type = add_type(self, &HeadlessContext_spec))) {
@@ -7819,7 +7683,6 @@ static int module_traverse(PyObject * self, visitproc visit, void * arg) {
     Py_VISIT(state->Resources_type);
     Py_VISIT(state->Pipeline_type);
     Py_VISIT(state->ComputeShader_type);
-    Py_VISIT(state->ReadRequest_type);
     Py_VISIT(state->HeadlessContext_type);
     return 0;
 }
@@ -7839,7 +7702,6 @@ static int module_clear(PyObject * self) {
     Py_CLEAR(state->Resources_type);
     Py_CLEAR(state->Pipeline_type);
     Py_CLEAR(state->ComputeShader_type);
-    Py_CLEAR(state->ReadRequest_type);
     Py_CLEAR(state->HeadlessContext_type);
     return 0;
 }

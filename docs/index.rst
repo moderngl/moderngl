@@ -219,7 +219,7 @@ A complete script, it renders a triangle into a texture and saves it as a png wi
     framebuffer.clear()
     pipeline.run()
 
-    Image.frombytes('RGBA', image.size, image.read().wait()).transpose(Image.FLIP_TOP_BOTTOM).save('output.png')
+    Image.frombytes('RGBA', image.size, image.read()).transpose(Image.FLIP_TOP_BOTTOM).save('output.png')
     headless.release()
 
 Rows are read bottom to top, ``transpose(Image.FLIP_TOP_BOTTOM)`` makes the image upright.
@@ -628,24 +628,23 @@ It resizes, flips and swizzles in the fragment shader, where copies stay 1:1.
 Reads
 ~~~~~
 
-``buffer.read()`` and ``texture.read()`` return a request, ``request.wait()`` returns the bytes, ``request.is_ready()`` checks without waiting.
-On OpenGL the read happens right away like ``glReadPixels``, the request is ready when returned.
-On WebGL2 the read goes through a staging buffer and rendering continues until the data arrives.
+``buffer.read()`` and ``texture.read()`` return the bytes right away, like ``glReadPixels``, also in the browser.
+A read waits for the GPU to finish the commands before it.
 
 .. code::
 
-    encoder.stdin.write(image.read().wait())
+    encoder.stdin.write(image.read())
 
 Rows are bottom-up, video encoders flip them with ``-vf vflip``.
 
-In the browser ``wait()`` cannot block, it raises until the request is ready.
-Check ``is_ready()`` once per frame instead.
+To read without waiting, copy into a buffer and read it one frame later, the copy is done by then.
+``examples/picking.py`` reads the object under the mouse this way.
 
 .. code::
 
-    if request and request.is_ready():
-        data = request.wait()
-        request = None
+    data = pick_buffer.read()
+    ...
+    ctx.copy_texture_to_buffer(ids, pick_buffer, (1, 1), src_offset=(x, y))
 
 Cleanup
 ~~~~~~~
@@ -687,6 +686,7 @@ Threads
 moderngl supports free-threaded Python and, from Python 3.13, subinterpreters with their own GIL.
 Each interpreter has its own context, and the OpenGL functions are loaded per thread, like the OpenGL context itself.
 Two interpreters on two threads can render independently, as if they were two processes, even with different loaders.
+A thread has at most one context, a second interpreter on the same thread gets a ``RuntimeError`` from ``get_context()``.
 
 A context must only be used from the thread that created it.
 OpenGL calls from a thread without a context stop the process with a fatal error and the Python traceback of that thread.
@@ -1031,9 +1031,9 @@ Buffer
 
     Write bytes at ``offset``, must fit in the buffer.
 
-.. py:method:: Buffer.read(size=None, offset=0) -> ReadRequest
+.. py:method:: Buffer.read(size=None, offset=0) -> bytes
 
-    Start reading bytes, to the end by default.
+    Read bytes, to the end by default.
 
 .. py:method:: Buffer.bind(layout, *locations, offset=0) -> tuple
 
@@ -1074,9 +1074,9 @@ Texture
     Write pixels to a region. ``layer=None`` writes every layer or face.
     Rows are aligned to 4 bytes. Renderbuffers and depth textures cannot be written.
 
-.. py:method:: Texture.read(size=None, offset=None, layer=0, level=0) -> ReadRequest
+.. py:method:: Texture.read(size=None, offset=None, layer=0, level=0) -> bytes
 
-    Start reading pixels of a region, the whole level by default.
+    Read pixels of a region, the whole level by default.
     Multisampled textures must be resolved with ``ctx.copy_texture()`` first.
 
 .. py:method:: Texture.attachment(*, layer=None, level=0) -> tuple
@@ -1388,26 +1388,6 @@ ComputeShader
     :type: tuple[int, int, int]
 
     The work group count, writable.
-
-ReadRequest
-~~~~~~~~~~~
-
-.. py:class:: ReadRequest
-
-    A read from ``buffer.read()`` or ``texture.read()``, done immediately on OpenGL.
-
-.. py:method:: ReadRequest.is_ready() -> bool
-
-    Whether the data arrived, does not wait.
-
-.. py:method:: ReadRequest.wait() -> bytes
-
-    The data, waits for the GPU. In the browser it raises until ``is_ready()`` is true.
-
-.. py:attribute:: ReadRequest.size
-    :type: int
-
-    The size of the data in bytes.
 
 Tables
 ======

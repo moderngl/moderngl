@@ -84,7 +84,7 @@ for i in range(180):
     pipeline['time'] = i / 180.0 * 2.0 * 3.14159265
     pipeline.run()
     ctx.copy_texture(image, resolved)
-    encoder.stdin.write(resolved.read().wait())
+    encoder.stdin.write(resolved.read())
     ctx.end_frame()
 
 encoder.stdin.close()

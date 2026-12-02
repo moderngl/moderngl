@@ -3,7 +3,6 @@ enum {
     GL_ACTIVE_UNIFORMS = 0x8B86,
     GL_ACTIVE_UNIFORM_BLOCKS = 0x8A36,
     GL_ALL_BARRIER_BITS = 0xFFFFFFFF,
-    GL_ALREADY_SIGNALED = 0x911A,
     GL_ALWAYS = 0x0207,
     GL_ARRAY_BUFFER = 0x8892,
     GL_BACK = 0x0405,
@@ -20,7 +19,6 @@ enum {
     GL_COMPILE_STATUS = 0x8B81,
     GL_COMPRESSED_TEXTURE_FORMATS = 0x86A3,
     GL_COMPUTE_SHADER = 0x91B9,
-    GL_CONDITION_SATISFIED = 0x911C,
     GL_COPY_READ_BUFFER = 0x8F36,
     GL_COPY_WRITE_BUFFER = 0x8F37,
     GL_CULL_FACE = 0x0B44,
@@ -90,9 +88,6 @@ enum {
     GL_SHADING_LANGUAGE_VERSION = 0x8B8C,
     GL_STENCIL_BUFFER_BIT = 0x00000400,
     GL_STENCIL_TEST = 0x0B90,
-    GL_STREAM_READ = 0x88E1,
-    GL_SYNC_FLUSH_COMMANDS_BIT = 0x00000001,
-    GL_SYNC_GPU_COMMANDS_COMPLETE = 0x9117,
     GL_TEXTURE0 = 0x84C0,
     GL_TEXTURE_2D = 0x0DE1,
     GL_TEXTURE_2D_ARRAY = 0x8C1A,
@@ -125,7 +120,6 @@ enum {
     GL_VERSION = 0x1F02,
     GL_VERTEX_SHADER = 0x8B31,
     GL_VIEWPORT = 0x0BA2,
-    GL_WAIT_FAILED = 0x911D,
     GL_ZERO = 0,
 };
 
@@ -192,9 +186,6 @@ static THREAD_LOCAL void (GLAPI * glDrawElementsInstanced)(uint32_t mode, int32_
 static THREAD_LOCAL void (GLAPI * glEnable)(uint32_t cap) = (void *)gl_trap;
 static THREAD_LOCAL void (GLAPI * glEnableVertexAttribArray)(uint32_t index) = (void *)gl_trap;
 static THREAD_LOCAL void (GLAPI * glFlush)(void) = (void *)gl_trap;
-static THREAD_LOCAL void * (GLAPI * glFenceSync)(uint32_t condition, uint32_t flags) = (void *)gl_trap;
-static THREAD_LOCAL uint32_t (GLAPI * glClientWaitSync)(void * sync, uint32_t flags, uint64_t timeout) = (void *)gl_trap;
-static THREAD_LOCAL void (GLAPI * glDeleteSync)(void * sync) = (void *)gl_trap;
 static THREAD_LOCAL void (GLAPI * glDispatchCompute)(uint32_t x, uint32_t y, uint32_t z) = (void *)gl_trap;
 static THREAD_LOCAL void (GLAPI * glMemoryBarrier)(uint32_t barriers) = (void *)gl_trap;
 static THREAD_LOCAL void (GLAPI * glBindImageTexture)(uint32_t unit, uint32_t texture, int32_t level, uint8_t layered, int32_t layer, uint32_t access, uint32_t format) = (void *)gl_trap;
@@ -610,9 +601,6 @@ static int load_gl(PyObject * loader) {
         {"glEnable", (void **)&glEnable},
         {"glEnableVertexAttribArray", (void **)&glEnableVertexAttribArray},
         {"glFlush", (void **)&glFlush},
-        {"glFenceSync", (void **)&glFenceSync},
-        {"glClientWaitSync", (void **)&glClientWaitSync},
-        {"glDeleteSync", (void **)&glDeleteSync},
         {"glFramebufferRenderbuffer", (void **)&glFramebufferRenderbuffer},
         {"glFramebufferTexture2D", (void **)&glFramebufferTexture2D},
         {"glFramebufferTextureLayer", (void **)&glFramebufferTextureLayer},
@@ -871,9 +859,6 @@ extern void glDrawElementsInstanced(uint32_t mode, int32_t count, uint32_t type,
 extern void glEnable(uint32_t cap) __asm__("moderngl_glEnable");
 extern void glEnableVertexAttribArray(uint32_t index) __asm__("moderngl_glEnableVertexAttribArray");
 extern void glFlush(void) __asm__("moderngl_glFlush");
-extern void * glFenceSync(uint32_t condition, uint32_t flags) __asm__("moderngl_glFenceSync");
-extern uint32_t glClientWaitSync(void * sync, uint32_t flags, uint64_t timeout) __asm__("moderngl_glClientWaitSync");
-extern void glDeleteSync(void * sync) __asm__("moderngl_glDeleteSync");
 extern void glFramebufferRenderbuffer(uint32_t target, uint32_t attachment, uint32_t renderbuffer_target, uint32_t renderbuffer) __asm__("moderngl_glFramebufferRenderbuffer");
 extern void glFramebufferTexture2D(uint32_t target, uint32_t attachment, uint32_t texture_target, uint32_t texture, int32_t level) __asm__("moderngl_glFramebufferTexture2D");
 extern void glFramebufferTextureLayer(uint32_t target, uint32_t attachment, uint32_t texture, int32_t level, int32_t layer) __asm__("moderngl_glFramebufferTextureLayer");
@@ -1128,7 +1113,6 @@ static const char webgl_js[] =
     "    moderngl_glClearBufferfv: (buffer, drawbuffer, value) => gl.clearBufferfv(buffer, drawbuffer, wasm.HEAPF32, value >> 2),\n"
     "    moderngl_glClearBufferiv: (buffer, drawbuffer, value) => gl.clearBufferiv(buffer, drawbuffer, wasm.HEAP32, value >> 2),\n"
     "    moderngl_glClearBufferuiv: (buffer, drawbuffer, value) => gl.clearBufferuiv(buffer, drawbuffer, wasm.HEAPU32, value >> 2),\n"
-    "    moderngl_glClientWaitSync: (sync, flags, timeout) => gl.clientWaitSync(get(sync), flags, 0),\n"
     "    moderngl_glCompileShader: (shader) => gl.compileShader(get(shader)),\n"
     "    moderngl_glCompressedTexImage2D: (target, level, internalFormat, width, height, border, imageSize, data) => {\n"
     "      gl.compressedTexImage2D(target, level, internalFormat, width, height, border, data \? wasm.HEAPU8.subarray(data, data + imageSize) : new Uint8Array(imageSize));\n"
@@ -1164,10 +1148,6 @@ static const char webgl_js[] =
     "      gl.deleteShader(get(shader));\n"
     "      objects.delete(shader);\n"
     "    },\n"
-    "    moderngl_glDeleteSync: (sync) => {\n"
-    "      gl.deleteSync(get(sync));\n"
-    "      objects.delete(sync);\n"
-    "    },\n"
     "    moderngl_glDeleteTextures: (n, textures) => deleteObjects(n, textures, (x) => gl.deleteTexture(x)),\n"
     "    moderngl_glDeleteVertexArrays: (n, arrays) => deleteObjects(n, arrays, (x) => gl.deleteVertexArray(x)),\n"
     "    moderngl_glDepthFunc: (func) => gl.depthFunc(func),\n"
@@ -1179,7 +1159,6 @@ static const char webgl_js[] =
     "    moderngl_glDrawElementsInstanced: (mode, count, type, offset, instances) => gl.drawElementsInstanced(mode, count, type, offset, instances),\n"
     "    moderngl_glEnable: (cap) => ignoredCaps.has(cap) || gl.enable(cap),\n"
     "    moderngl_glEnableVertexAttribArray: (index) => gl.enableVertexAttribArray(index),\n"
-    "    moderngl_glFenceSync: (condition, flags) => add(gl.fenceSync(condition, flags)),\n"
     "    moderngl_glFlush: () => gl.flush(),\n"
     "    moderngl_glFramebufferRenderbuffer: (target, attachment, renderbufferTarget, renderbuffer) => gl.framebufferRenderbuffer(target, attachment, renderbufferTarget, get(renderbuffer)),\n"
     "    moderngl_glFramebufferTexture2D: (target, attachment, textureTarget, texture, level) => gl.framebufferTexture2D(target, attachment, textureTarget, get(texture), level),\n"

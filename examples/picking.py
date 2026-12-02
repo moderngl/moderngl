@@ -115,8 +115,7 @@ pipeline = ctx.pipeline(
     cull_face='back',
 )
 
-pipeline['hovered'] = -1
-request = None
+pick_buffer = ctx.buffer(size=4)
 
 yaw, pitch, spin = 0.0, 0.7, 0.2
 
@@ -135,19 +134,16 @@ while running:
     eye = (math.cos(yaw) * math.cos(pitch) * 12.0, math.sin(yaw) * math.cos(pitch) * 12.0, math.sin(pitch) * 12.0)
     camera = glm.perspective(math.radians(45.0), size[0] / size[1], 0.1, 1000.0) * glm.lookAt(eye, (0.0, 0.0, 0.0), (0.0, 0.0, 1.0))
 
-    if request and request.is_ready():
-        red, green = request.wait()[:2]
-        pipeline['hovered'] = red + green * 256 - 1
-        request = None
-
     ctx.start_frame()
+    red, green = pick_buffer.read(size=2)
+    pipeline['hovered'] = red + green * 256 - 1
     uniform_buffer.write(camera.to_bytes() + struct.pack('3f4x', *eye))
     framebuffer.clear()
     pipeline.run()
 
     mx, my = pygame.mouse.get_pos()
-    if not request and 0 <= mx < size[0] and 0 <= my < size[1]:
-        request = picker.read(size=(1, 1), offset=(mx, size[1] - 1 - my))
+    if 0 <= mx < size[0] and 0 <= my < size[1]:
+        ctx.copy_texture_to_buffer(picker, pick_buffer, (1, 1), src_offset=(mx, size[1] - 1 - my))
 
     ctx.present(image)
 

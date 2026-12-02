@@ -131,7 +131,6 @@ precision highp usampler2DArray;`;
     moderngl_glClearBufferfv: (buffer, drawbuffer, value) => gl.clearBufferfv(buffer, drawbuffer, wasm.HEAPF32, value >> 2),
     moderngl_glClearBufferiv: (buffer, drawbuffer, value) => gl.clearBufferiv(buffer, drawbuffer, wasm.HEAP32, value >> 2),
     moderngl_glClearBufferuiv: (buffer, drawbuffer, value) => gl.clearBufferuiv(buffer, drawbuffer, wasm.HEAPU32, value >> 2),
-    moderngl_glClientWaitSync: (sync, flags, timeout) => gl.clientWaitSync(get(sync), flags, 0),
     moderngl_glCompileShader: (shader) => gl.compileShader(get(shader)),
     moderngl_glCompressedTexImage2D: (target, level, internalFormat, width, height, border, imageSize, data) => {
       gl.compressedTexImage2D(target, level, internalFormat, width, height, border, data ? wasm.HEAPU8.subarray(data, data + imageSize) : new Uint8Array(imageSize));
@@ -167,10 +166,6 @@ precision highp usampler2DArray;`;
       gl.deleteShader(get(shader));
       objects.delete(shader);
     },
-    moderngl_glDeleteSync: (sync) => {
-      gl.deleteSync(get(sync));
-      objects.delete(sync);
-    },
     moderngl_glDeleteTextures: (n, textures) => deleteObjects(n, textures, (x) => gl.deleteTexture(x)),
     moderngl_glDeleteVertexArrays: (n, arrays) => deleteObjects(n, arrays, (x) => gl.deleteVertexArray(x)),
     moderngl_glDepthFunc: (func) => gl.depthFunc(func),
@@ -182,7 +177,6 @@ precision highp usampler2DArray;`;
     moderngl_glDrawElementsInstanced: (mode, count, type, offset, instances) => gl.drawElementsInstanced(mode, count, type, offset, instances),
     moderngl_glEnable: (cap) => ignoredCaps.has(cap) || gl.enable(cap),
     moderngl_glEnableVertexAttribArray: (index) => gl.enableVertexAttribArray(index),
-    moderngl_glFenceSync: (condition, flags) => add(gl.fenceSync(condition, flags)),
     moderngl_glFlush: () => gl.flush(),
     moderngl_glFramebufferRenderbuffer: (target, attachment, renderbufferTarget, renderbuffer) => gl.framebufferRenderbuffer(target, attachment, renderbufferTarget, get(renderbuffer)),
     moderngl_glFramebufferTexture2D: (target, attachment, textureTarget, texture, level) => gl.framebufferTexture2D(target, attachment, textureTarget, get(texture), level),

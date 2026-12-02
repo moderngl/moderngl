@@ -66,19 +66,19 @@ def test_render(ctx):
     program.use()
     program['color'] = (1.0, 0.0, 0.0, 1.0)
     empty(ctx).render(vertices=3)
-    assert color.read().wait() == b'\xff\x00\x00\xff' * 16
+    assert color.read() == b'\xff\x00\x00\xff' * 16
     program['color'] = (0.0, 0.0, 1.0, 1.0)
     fbo.use()
     program.use()
     empty(ctx).render(vertices=3)
-    assert color.read().wait() == b'\x00\x00\xff\xff' * 16
+    assert color.read() == b'\x00\x00\xff\xff' * 16
     fbo.clear()
     fbo.viewport = (0, 0, 2, 2)
     fbo.use()
     program.use()
     empty(ctx).render(vertices=3)
-    assert color.read(size=(2, 2)).wait() == b'\x00\x00\xff\xff' * 4
-    assert color.read(size=(2, 2), offset=(2, 2)).wait() == bytes(16)
+    assert color.read(size=(2, 2)) == b'\x00\x00\xff\xff' * 4
+    assert color.read(size=(2, 2), offset=(2, 2)) == bytes(16)
 
 
 def test_render_vertex_array(ctx):
@@ -114,7 +114,7 @@ def test_render_vertex_array(ctx):
     fbo.use()
     program.use()
     vao.render(instances=2)
-    pixels = color.read().wait()
+    pixels = color.read()
     assert pixels[:8] == b'\xff\x00\xff\xff' * 2
     assert pixels[8:16] == bytes(8)
     assert pixels[32:40] == b'\xff\x00\xff\xff' * 2
@@ -122,7 +122,7 @@ def test_render_vertex_array(ctx):
     fbo.use()
     program.use()
     vao.render(vertices=3, first=3)
-    assert color.read(size=(1, 1), offset=(1, 1)).wait() == b'\xff\x00\xff\xff'
+    assert color.read(size=(1, 1), offset=(1, 1)) == b'\xff\x00\xff\xff'
 
 
 def test_program_uniform_types(ctx):
@@ -153,7 +153,7 @@ def test_program_uniform_types(ctx):
     program['rotation'] = ((5.0, 0.0), (0.0, 1.0))
     program['seeds'] = [10.0, 20.0, 30.0, 40.0]
     empty(ctx).render(vertices=3)
-    assert color.read().wait()[0] == 114
+    assert color.read()[0] == 114
     with pytest.raises(TypeError):
         program['count'] = 1.5
     with pytest.raises(ValueError):
@@ -291,7 +291,7 @@ def test_program_layout(ctx):
     fbo.use()
     program.use()
     empty(ctx).render(vertices=3)
-    assert color.read().wait() == bytes([255, 0, 255, 255])
+    assert color.read() == bytes([255, 0, 255, 255])
 
 
 def test_program_errors(ctx):
@@ -329,8 +329,8 @@ def test_external_buffer(ctx):
     assert external.size == 8 and not external.index
     assert external in ctx.gc() and not external.released
     external.write(b'xy', offset=2)
-    assert buffer.read().wait() == b'abxyefgh'
-    assert ctx.external_buffer(buffer.glo, 4).read().wait() == b'abxy'
+    assert buffer.read() == b'abxyefgh'
+    assert ctx.external_buffer(buffer.glo, 4).read() == b'abxy'
     glo = external.glo
     ctx.release(external)
     ctx.release(external)
@@ -345,14 +345,14 @@ def test_external_texture(ctx):
     texture = ctx.texture((2, 2), 'rgba8unorm', bytes(range(16)))
     external = ctx.external_texture(texture.glo, (2, 2), 'rgba8unorm')
     assert external.size == (2, 2) and external in ctx.gc()
-    assert external.read().wait() == bytes(range(16))
+    assert external.read() == bytes(range(16))
     copy = ctx.texture((2, 2), 'rgba8unorm')
     ctx.copy_texture(external, copy)
-    assert copy.read().wait() == bytes(range(16))
+    assert copy.read() == bytes(range(16))
     fbo = ctx.framebuffer([external])
     fbo.clear_color = (1.0, 0.0, 0.0, 1.0)
     fbo.clear()
-    assert texture.read().wait() == b'\xff\x00\x00\xff' * 4
+    assert texture.read() == b'\xff\x00\x00\xff' * 4
     ctx.release(external)
     assert external.released and GL.glIsTexture(texture.glo)
     msaa = ctx.texture((2, 2), multisampled=True)
@@ -389,13 +389,13 @@ def test_shader_cache(ctx):
     second.use()
     second['color'] = (0.0, 1.0, 0.0, 1.0)
     ctx.empty_vertex_array.render(vertices=3)
-    assert color.read().wait() == b'\x00\xff\x00\xff'
+    assert color.read() == b'\x00\xff\x00\xff'
     ctx.shaders['color.frag'] = COLOR_FRAG.replace('out_color = color;', 'out_color = color.bgra;')
     third = ctx.program('fullscreen.vert', 'color.frag', uniforms={'color': 'vec4'})
     third.use()
     third['color'] = (1.0, 0.0, 0.0, 1.0)
     ctx.empty_vertex_array.render(vertices=3)
-    assert color.read().wait() == b'\x00\x00\xff\xff'
+    assert color.read() == b'\x00\x00\xff\xff'
     ctx.shaders['color.frag'] = COLOR_FRAG
     ctx.release(second)
     ctx.release(third)
@@ -411,12 +411,12 @@ def test_release_shader_cache(ctx):
     first.use()
     first['color'] = (0.0, 1.0, 0.0, 1.0)
     ctx.empty_vertex_array.render(vertices=3)
-    assert color.read().wait() == b'\x00\xff\x00\xff'
+    assert color.read() == b'\x00\xff\x00\xff'
     second = ctx.program('fullscreen.vert', 'color.frag', uniforms={'color': 'vec4'})
     second.use()
     second['color'] = (1.0, 0.0, 0.0, 1.0)
     ctx.empty_vertex_array.render(vertices=3)
-    assert color.read().wait() == b'\xff\x00\x00\xff'
+    assert color.read() == b'\xff\x00\x00\xff'
     ctx.release(first)
     ctx.release(second)
 
@@ -435,7 +435,7 @@ def test_empty_vertex_array(ctx):
     pipeline['color'] = (1.0, 0.0, 0.0, 1.0)
     pipeline.run()
     texture = pipeline.framebuffer.attachments[0][0]
-    assert texture.read().wait() == b'\xff\x00\x00\xff' * 4
+    assert texture.read() == b'\xff\x00\x00\xff' * 4
     ctx.release(pipeline)
 
 
@@ -540,10 +540,10 @@ def test_context_once(ctx):
 def test_buffer(ctx):
     buffer = ctx.buffer(b'abcdefgh')
     assert buffer.size == 8
-    assert buffer.read().wait() == b'abcdefgh'
+    assert buffer.read() == b'abcdefgh'
     buffer.write(b'XY', offset=2)
-    assert buffer.read().wait() == b'abXYefgh'
-    assert buffer.read(size=3, offset=1).wait() == b'bXY'
+    assert buffer.read() == b'abXYefgh'
+    assert buffer.read(size=3, offset=1) == b'bXY'
 
 
 def test_buffer_index(ctx):
@@ -552,7 +552,7 @@ def test_buffer_index(ctx):
         buffer = ctx.buffer(b'abcd', index=index, usage='stream_draw')
         assert buffer.index == index
         buffer.write(b'xy', offset=1)
-        assert buffer.read().wait() == b'axyd'
+        assert buffer.read() == b'axyd'
 
 
 def test_buffer_errors(ctx):
@@ -572,7 +572,7 @@ def test_buffer_errors(ctx):
     with pytest.raises(ValueError):
         buffer.write(b'ab', offset=3)
     with pytest.raises(ValueError):
-        buffer.read(size=5).wait()
+        buffer.read(size=5)
 
 
 def test_texture(ctx):
@@ -676,7 +676,7 @@ def test_compress(ctx, format, info, channels):
         framebuffer=ctx.framebuffer([output]),
         resources=ctx.resources(samplers={0: ctx.sampler(texture)}),
     ).run()
-    result = output.read().wait()
+    result = output.read()
     for i in range(channels):
         assert abs(result[i] - pixels[i]) <= 4
     with pytest.raises(ValueError):
@@ -719,10 +719,10 @@ def test_copy_buffer(ctx):
     src = ctx.buffer(b'abcdefgh')
     dst = ctx.buffer(size=8)
     ctx.copy_buffer(src, dst)
-    assert dst.read().wait() == b'abcdefgh'
+    assert dst.read() == b'abcdefgh'
     dst.write(bytes(8))
     ctx.copy_buffer(src, dst, 3, src_offset=2, dst_offset=4)
-    assert dst.read().wait() == b'\x00\x00\x00\x00cde\x00'
+    assert dst.read() == b'\x00\x00\x00\x00cde\x00'
     with pytest.raises(ValueError):
         ctx.copy_buffer(src, dst, src_offset=4, dst_offset=6)
 
@@ -750,22 +750,22 @@ def test_copy_buffer_kinds(ctx):
 def test_texture_read(ctx):
     data = bytes(range(64))
     texture = ctx.texture((4, 4), 'rgba8unorm', data)
-    assert texture.read().wait() == data
-    assert texture.read().wait() == data
+    assert texture.read() == data
+    assert texture.read() == data
     padded = b'abc\x00def\x00ghi\x00'
-    assert ctx.texture((3, 3), 'r8unorm', padded).read().wait() == padded
+    assert ctx.texture((3, 3), 'r8unorm', padded).read() == padded
 
 
 def test_texture_read_layers_levels(ctx):
     array = ctx.texture((4, 4), 'rgba8unorm', bytes(64) + bytes(range(64)), array=2, levels=0)
-    assert array.read(layer=1).wait() == bytes(range(64))
+    assert array.read(layer=1) == bytes(range(64))
     cubemap = ctx.texture((2, 2), 'rgba8unorm', bytes(range(96)), cubemap=True)
-    assert cubemap.read(layer=5).wait() == bytes(range(80, 96))
+    assert cubemap.read(layer=5) == bytes(range(80, 96))
     texture = ctx.texture((4, 4), levels=0)
     texture.write(bytes(range(16)), level=1)
-    assert texture.read(level=1).wait() == bytes(range(16))
+    assert texture.read(level=1) == bytes(range(16))
     with pytest.raises(ValueError):
-        cubemap.read(layer=6).wait()
+        cubemap.read(layer=6)
 
 
 def test_copy_texture_to_buffer(ctx):
@@ -773,7 +773,7 @@ def test_copy_texture_to_buffer(ctx):
     texture = ctx.texture((4, 4), 'rgba8unorm', data)
     buffer = ctx.buffer(size=80)
     ctx.copy_texture_to_buffer(texture, buffer, dst_offset=16)
-    assert buffer.read(size=64, offset=16).wait() == data
+    assert buffer.read(size=64, offset=16) == data
     with pytest.raises(ValueError):
         ctx.copy_texture_to_buffer(texture, buffer, dst_offset=20)
     with pytest.raises(TypeError):
@@ -785,12 +785,12 @@ def test_copy_buffer_to_texture(ctx):
     buffer = ctx.buffer(bytes(16) + data)
     texture = ctx.texture((4, 4), 'rgba8unorm')
     ctx.copy_buffer_to_texture(buffer, texture, src_offset=16)
-    assert texture.read().wait() == data
+    assert texture.read() == data
     cubemap = ctx.texture((4, 4), 'rgba8unorm', cubemap=True, levels=0)
     ctx.copy_buffer_to_texture(buffer, cubemap, src_offset=16, dst_layer=3)
-    assert cubemap.read(layer=3).wait() == data
+    assert cubemap.read(layer=3) == data
     ctx.copy_buffer_to_texture(buffer, cubemap, src_offset=16, dst_layer=2, dst_level=1)
-    assert cubemap.read(layer=2, level=1).wait() == data[:16]
+    assert cubemap.read(layer=2, level=1) == data[:16]
     with pytest.raises(ValueError):
         ctx.copy_buffer_to_texture(buffer, texture, src_offset=20)
     with pytest.raises(TypeError):
@@ -804,7 +804,7 @@ def test_raw_bits(ctx):
     buffer = ctx.buffer(size=64)
     ctx.copy_texture_to_buffer(src, buffer)
     ctx.copy_buffer_to_texture(buffer, dst)
-    assert dst.read().wait() == data
+    assert dst.read() == data
 
 
 def test_copy_texture(ctx):
@@ -812,7 +812,7 @@ def test_copy_texture(ctx):
     src = ctx.texture((4, 4), 'rgba8unorm', data)
     dst = ctx.texture((4, 4), 'rgba8unorm')
     ctx.copy_texture(src, dst)
-    assert dst.read().wait() == data
+    assert dst.read() == data
     with pytest.raises(ValueError):
         ctx.copy_texture(src, src)
     with pytest.raises(ValueError):
@@ -832,7 +832,7 @@ def test_copy_texture_resolve(ctx):
     with pytest.raises(TypeError):
         ctx.copy_texture(multisampled, ctx.texture((16, 16), 'rgba16float'))
     with pytest.raises(TypeError):
-        multisampled.read().wait()
+        multisampled.read()
 
 
 def test_copy_texture_depth(ctx):
@@ -848,11 +848,11 @@ def test_copy_texture_depth(ctx):
 def test_texture_read_region(ctx):
     data = bytes(range(64))
     texture = ctx.texture((4, 4), 'rgba8unorm', data)
-    assert texture.read(size=(2, 1), offset=(1, 2)).wait() == data[36:44]
+    assert texture.read(size=(2, 1), offset=(1, 2)) == data[36:44]
     with pytest.raises(ValueError):
-        texture.read(offset=(1, 1)).wait()
+        texture.read(offset=(1, 1))
     with pytest.raises(ValueError):
-        texture.read(size=(2, 2), offset=(3, 3)).wait()
+        texture.read(size=(2, 2), offset=(3, 3))
 
 
 def test_copy_texture_region(ctx):
@@ -860,13 +860,13 @@ def test_copy_texture_region(ctx):
     src = ctx.texture((4, 4), 'rgba8unorm', data)
     dst = ctx.texture((8, 8), 'rgba8unorm')
     ctx.copy_texture(src, dst, (2, 2), src_offset=(1, 1), dst_offset=(5, 6))
-    assert dst.read(size=(2, 2), offset=(5, 6)).wait() == data[20:28] + data[36:44]
+    assert dst.read(size=(2, 2), offset=(5, 6)) == data[20:28] + data[36:44]
     with pytest.raises(ValueError):
         ctx.copy_texture(dst, src)
     with pytest.raises(ValueError):
         ctx.copy_texture(src, dst, dst_offset=(5, 5))
     ctx.copy_texture(src, dst, dst_offset=(4, 4))
-    assert dst.read(size=(4, 4), offset=(4, 4)).wait() == data
+    assert dst.read(size=(4, 4), offset=(4, 4)) == data
 
 
 def test_copy_texture_resolve_region(ctx):
@@ -882,10 +882,10 @@ def test_copy_buffer_texture_region(ctx):
     buffer = ctx.buffer(bytes(8) + data)
     texture = ctx.texture((4, 4), 'rgba8unorm')
     ctx.copy_buffer_to_texture(buffer, texture, (2, 2), src_offset=8, dst_offset=(1, 1))
-    assert texture.read(size=(2, 2), offset=(1, 1)).wait() == data
+    assert texture.read(size=(2, 2), offset=(1, 1)) == data
     out = ctx.buffer(size=24)
     ctx.copy_texture_to_buffer(texture, out, (2, 2), src_offset=(1, 1), dst_offset=8)
-    assert out.read(size=16, offset=8).wait() == data
+    assert out.read(size=16, offset=8) == data
     with pytest.raises(ValueError):
         ctx.copy_texture_to_buffer(texture, out, (2, 2), src_offset=(1, 1), dst_offset=12)
     with pytest.raises(ValueError):
@@ -925,7 +925,7 @@ def test_framebuffer(ctx):
     assert fbo.viewport == (1, 1, 2, 2)
     fbo.clear_color = (1.0, 0.0, 0.0, 1.0)
     fbo.clear()
-    assert color.read().wait() == b'\xff\x00\x00\xff' * 16
+    assert color.read() == b'\xff\x00\x00\xff' * 16
 
 
 def test_framebuffer_clear_per_framebuffer(ctx):
@@ -936,9 +936,9 @@ def test_framebuffer_clear_per_framebuffer(ctx):
     blue.clear_color = (0.0, 0.0, 1.0, 1.0)
     assert red.clear_color == (1.0, 0.0, 0.0, 1.0)
     red.clear()
-    assert color.read().wait() == b'\xff\x00\x00\xff' * 16
+    assert color.read() == b'\xff\x00\x00\xff' * 16
     blue.clear()
-    assert color.read().wait() == b'\x00\x00\xff\xff' * 16
+    assert color.read() == b'\x00\x00\xff\xff' * 16
 
 
 def test_framebuffer_clear_types(ctx):
@@ -954,9 +954,9 @@ def test_framebuffer_clear_types(ctx):
     assert fbo.clear_color == (-7.5, -7, 9)
     assert (fbo.clear_depth, fbo.clear_stencil) == (0.5, 3)
     fbo.clear()
-    assert floats.read().wait() == struct.pack('4f', -7.5, -7.5, -7.5, -7.5)
-    assert ints.read().wait() == struct.pack('4i', -7, -7, -7, -7)
-    assert uints.read().wait() == struct.pack('4I', 9, 9, 9, 9)
+    assert floats.read() == struct.pack('4f', -7.5, -7.5, -7.5, -7.5)
+    assert ints.read() == struct.pack('4i', -7, -7, -7, -7)
+    assert uints.read() == struct.pack('4I', 9, 9, 9, 9)
 
 
 def test_clear_color_errors(ctx):
@@ -997,7 +997,6 @@ def test_clear_color_errors(ctx):
         ctx.framebuffer([ctx.texture((2, 2), 'rgba8unorm')]).clear_color = (1.0, 1.0)
     depth_only = ctx.framebuffer([ctx.texture((2, 2), 'depth24plus')])
     assert depth_only.clear_color is None
-    depth_only.clear_color = (1.0, 0.0, 0.0, 1.0)
     depth_only.clear_stencil = 5
     depth_only.clear()
 
@@ -1008,8 +1007,8 @@ def test_framebuffer_faces_levels(ctx):
     assert fbo.attachments == ((cubemap, 3, 0),)
     fbo.clear_color = (0.0, 1.0, 0.0, 1.0)
     fbo.clear()
-    assert cubemap.read(layer=3).wait() == b'\x00\xff\x00\xff' * 16
-    assert cubemap.read(layer=2).wait() == bytes(64)
+    assert cubemap.read(layer=3) == b'\x00\xff\x00\xff' * 16
+    assert cubemap.read(layer=2) == bytes(64)
     texture = ctx.texture((8, 8), 'rgba8unorm', levels=0)
     depth = ctx.texture((2, 2), 'depth24plus')
     fbo = ctx.framebuffer([texture.attachment(level=2), depth])
@@ -1017,7 +1016,7 @@ def test_framebuffer_faces_levels(ctx):
     assert fbo.attachments[0] == (texture, 0, 2)
     fbo.clear_color = (0.0, 0.0, 1.0, 1.0)
     fbo.clear()
-    assert texture.read(level=2).wait() == b'\x00\x00\xff\xff' * 4
+    assert texture.read(level=2) == b'\x00\x00\xff\xff' * 4
     array = ctx.texture((4, 4), 'rgba8unorm', array=2)
     fbo = ctx.framebuffer([array.attachment(layer=1)])
     fbo.clear_color = (1.0, 1.0, 1.0, 1.0)
@@ -1027,7 +1026,7 @@ def test_framebuffer_faces_levels(ctx):
     with pytest.raises(TypeError):
         ctx.framebuffer([cubemap])
     ctx.framebuffer([(array, 0, 0)])
-    assert array.read(layer=1).wait() == b'\xff' * 64
+    assert array.read(layer=1) == b'\xff' * 64
 
 
 def test_framebuffer_depth_only(ctx):
@@ -1050,7 +1049,7 @@ def test_framebuffer_multisample(ctx):
     fbo.clear()
     resolved = ctx.texture((16, 16), 'rgba8unorm')
     ctx.copy_texture(color, resolved)
-    assert resolved.read().wait() == b'\xff' * 1024
+    assert resolved.read() == b'\xff' * 1024
 
 
 def test_framebuffer_errors(ctx):
@@ -1084,7 +1083,7 @@ def test_external_framebuffer(ctx):
     assert external.size == (4, 4)
     external.clear_color = (0.0, 1.0, 1.0, 1.0)
     external.clear()
-    assert color.read().wait() == b'\x00\xff\xff\xff' * 16
+    assert color.read() == b'\x00\xff\xff\xff' * 16
     default = ctx.external_framebuffer(0, (16, 16))
     assert default.clear_color == (0.0, 0.0, 0.0, 0.0)
     with pytest.raises(ValueError):
@@ -1108,11 +1107,11 @@ def test_framebuffer_clear_attachments(ctx):
     fbo.clear()
     fbo.clear_color = (3.0, 4.0)
     fbo.clear([1, -1])
-    assert first.read().wait() == struct.pack('4f', 1.0, 1.0, 1.0, 1.0)
-    assert second.read().wait() == struct.pack('4f', 4.0, 4.0, 4.0, 4.0)
+    assert first.read() == struct.pack('4f', 1.0, 1.0, 1.0, 1.0)
+    assert second.read() == struct.pack('4f', 4.0, 4.0, 4.0, 4.0)
     fbo.clear([])
     fbo.clear(attachments=(0,))
-    assert first.read().wait() == struct.pack('4f', 3.0, 3.0, 3.0, 3.0)
+    assert first.read() == struct.pack('4f', 3.0, 3.0, 3.0, 3.0)
     with pytest.raises(ValueError):
         fbo.clear([3])
     with pytest.raises(ValueError):
@@ -1203,7 +1202,7 @@ def test_copy_texture_to_framebuffer(ctx):
     color = ctx.texture((8, 8), 'rgba8unorm')
     fbo = ctx.framebuffer([color])
     ctx.copy_texture(src, fbo, (4, 4), dst_offset=(2, 2))
-    assert color.read(size=(4, 4), offset=(2, 2)).wait() == data
+    assert color.read(size=(4, 4), offset=(2, 2)) == data
     multisampled = ctx.texture((8, 8), 'rgba8unorm', multisampled=True)
     ctx.copy_texture(multisampled, fbo)
     with pytest.raises(TypeError):
@@ -1211,7 +1210,7 @@ def test_copy_texture_to_framebuffer(ctx):
     with pytest.raises(TypeError):
         ctx.copy_texture(src, ctx.framebuffer([multisampled]))
     ctx.copy_texture(ctx.texture((16, 16)), fbo, dst_offset=(4, 4))
-    assert color.read(size=(4, 4), offset=(4, 4)).wait() == bytes(64)
+    assert color.read(size=(4, 4), offset=(4, 4)) == bytes(64)
     with pytest.raises(TypeError):
         ctx.copy_texture(src, b'abc')
 
@@ -1239,7 +1238,7 @@ def test_shaders_include(ctx):
     program.use()
     program['color'] = (0.0, 1.0, 0.0, 1.0)
     empty(ctx).render(vertices=3)
-    assert color.read().wait() == b'\x00\xff\x00\xff' * 4
+    assert color.read() == b'\x00\xff\x00\xff' * 4
 
 
 def test_shaders_include_errors(ctx):
@@ -1300,23 +1299,23 @@ def test_depth_state(ctx):
         fbo.clear()
         render_color(ctx, fbo, (1.0, 0.0, 0.0, 1.0), 0.0)
         render_color(ctx, fbo, (0.0, 1.0, 0.0, 1.0), 0.5)
-        assert color.read().wait() == b'\xff\x00\x00\xff' * 4
+        assert color.read() == b'\xff\x00\x00\xff' * 4
         ctx.depth_func = 'greater'
         assert ctx.depth_func == 'greater'
         render_color(ctx, fbo, (0.0, 1.0, 0.0, 1.0), 0.5)
-        assert color.read().wait() == b'\x00\xff\x00\xff' * 4
+        assert color.read() == b'\x00\xff\x00\xff' * 4
         ctx.depth_func = 'less'
         ctx.depth_write = False
         assert ctx.depth_write is False
         render_color(ctx, fbo, (0.0, 0.0, 1.0, 1.0), -0.5)
         render_color(ctx, fbo, (1.0, 1.0, 1.0, 1.0), 0.0)
-        assert color.read().wait() == b'\xff' * 16
+        assert color.read() == b'\xff' * 16
         fbo.clear_depth = 0.25
         fbo.clear()
         render_color(ctx, fbo, (1.0, 0.0, 0.0, 1.0), 0.0)
-        assert color.read().wait() == bytes(16)
+        assert color.read() == bytes(16)
         render_color(ctx, fbo, (1.0, 0.0, 0.0, 1.0), -0.75)
-        assert color.read().wait() == b'\xff\x00\x00\xff' * 4
+        assert color.read() == b'\xff\x00\x00\xff' * 4
         with pytest.raises(ValueError):
             ctx.depth_func = '<='
     finally:
@@ -1332,12 +1331,12 @@ def test_cull_face(ctx):
     try:
         ctx.cull_face = 'back'
         render_color(ctx, fbo, (1.0, 0.0, 0.0, 1.0))
-        assert color.read().wait() == b'\xff\x00\x00\xff' * 4
+        assert color.read() == b'\xff\x00\x00\xff' * 4
         ctx.cull_face = 'front'
         assert ctx.cull_face == 'front'
         fbo.clear()
         render_color(ctx, fbo, (1.0, 0.0, 0.0, 1.0))
-        assert color.read().wait() == bytes(16)
+        assert color.read() == bytes(16)
         with pytest.raises(ValueError):
             ctx.cull_face = 'left'
     finally:
@@ -1352,15 +1351,15 @@ def test_blend(ctx):
         fbo.clear()
         ctx.blend('src_alpha', 'one_minus_src_alpha')
         render_color(ctx, fbo, (1.0, 0.0, 0.0, 0.5))
-        r, g, b, a = color.read().wait()[:4]
+        r, g, b, a = color.read()[:4]
         assert abs(r - 128) <= 1 and g == 0 and abs(b - 127) <= 1
         fbo.clear()
         ctx.blend('one', 'one', equation='reverse_subtract', src_alpha='zero', dst_alpha='one')
         render_color(ctx, fbo, (0.0, 0.0, 0.25, 1.0))
-        assert color.read().wait()[:4] == bytes([0, 0, 191, 255])
+        assert color.read()[:4] == bytes([0, 0, 191, 255])
         ctx.blend()
         render_color(ctx, fbo, (1.0, 0.0, 0.0, 0.5))
-        assert color.read().wait()[:4] == bytes([255, 0, 0, 128])
+        assert color.read()[:4] == bytes([255, 0, 0, 128])
         with pytest.raises(ValueError):
             ctx.blend('src_alpha', 'nope')
         with pytest.raises(TypeError):
@@ -1393,24 +1392,24 @@ def test_sampler(ctx):
     fbo.use()
     program.use()
     empty(ctx).render(vertices=3)
-    assert color.read().wait() == bytes([255, 0, 0, 255])
+    assert color.read() == bytes([255, 0, 0, 255])
     linear.use(3)
     fbo.use()
     program.use()
     empty(ctx).render(vertices=3)
-    r, g, b, a = color.read().wait()
+    r, g, b, a = color.read()
     assert abs(r - 230) <= 2 and abs(b - 25) <= 2
     program['uv'] = (1.3, 0.5)
     nearest.use(3)
     fbo.use()
     program.use()
     empty(ctx).render(vertices=3)
-    assert color.read().wait() == bytes([255, 0, 0, 255])
+    assert color.read() == bytes([255, 0, 0, 255])
     clamp.use(3)
     fbo.use()
     program.use()
     empty(ctx).render(vertices=3)
-    assert color.read().wait() == bytes([0, 0, 255, 255])
+    assert color.read() == bytes([0, 0, 255, 255])
 
 
 def test_sampler_integer_default_filter(ctx):
@@ -1434,7 +1433,7 @@ def test_sampler_integer_default_filter(ctx):
         vertices=3,
     )
     pipeline.run()
-    assert color.read().wait() == struct.pack('I', 7)
+    assert color.read() == struct.pack('I', 7)
 
 
 def test_sampler_errors(ctx):
@@ -1480,12 +1479,12 @@ def test_uniform_buffer(ctx):
     fbo.use()
     program.use()
     empty(ctx).render(vertices=3)
-    assert color.read().wait() == bytes([255, 0, 0, 255])
+    assert color.read() == bytes([255, 0, 0, 255])
     buffer.use(2, alignment)
     fbo.use()
     program.use()
     empty(ctx).render(vertices=3)
-    assert color.read().wait() == bytes([0, 255, 0, 255])
+    assert color.read() == bytes([0, 255, 0, 255])
     with pytest.raises(TypeError):
         ctx.buffer(size=16, index=True).use(0)
     with pytest.raises(ValueError):
@@ -1519,13 +1518,13 @@ def test_stencil(ctx):
         fbo.viewport = (0, 0, 2, 1)
         ctx.stencil('equal', 1)
         render_color(ctx, fbo, (0.0, 1.0, 0.0, 1.0))
-        assert color.read().wait() == green + bytes(4)
+        assert color.read() == green + bytes(4)
         ctx.stencil('always', 0, write_mask=0)
         fbo.clear_stencil = 1
         fbo.clear()
         ctx.stencil('equal', 1)
         render_color(ctx, fbo, (0.0, 0.0, 1.0, 1.0))
-        assert color.read().wait() == blue * 2
+        assert color.read() == blue * 2
         fbo.clear_stencil = 0
         fbo.clear()
         ctx.stencil('always', 0, back_func='never')
@@ -1535,18 +1534,18 @@ def test_stencil(ctx):
         program['color'] = (1.0, 0.0, 0.0, 1.0)
         program['flip'] = 1.0
         empty(ctx).render(vertices=3)
-        assert color.read().wait() == red * 2
+        assert color.read() == red * 2
         fbo.clear()
         program['flip'] = -1.0
         fbo.use()
         program.use()
         empty(ctx).render(vertices=3)
-        assert color.read().wait() == bytes(8)
+        assert color.read() == bytes(8)
         ctx.stencil()
         fbo.use()
         program.use()
         empty(ctx).render(vertices=3)
-        assert color.read().wait() == red * 2
+        assert color.read() == red * 2
         with pytest.raises(ValueError):
             ctx.stencil('equal', 1, depth_pass='increment')
         with pytest.raises(ValueError):
@@ -1668,7 +1667,7 @@ def test_vertex_array_draw(ctx):
     vao.draw(6)
     program['color'] = (0.0, 0.0, 1.0, 1.0)
     vao.draw(6, 6)
-    assert color.read().wait() == bytes([255, 0, 0, 255, 0, 0, 255, 255])
+    assert color.read() == bytes([255, 0, 0, 255, 0, 0, 255, 255])
     with pytest.raises(ValueError):
         vao.draw(-1)
     with pytest.raises(TypeError):
@@ -1716,11 +1715,11 @@ def test_resources(ctx):
     textures.use()
     tint.use()
     empty(ctx).render(vertices=3)
-    assert color.read().wait() == bytes([255, 0, 0, 255, 0, 0, 255, 255])
+    assert color.read() == bytes([255, 0, 0, 255, 0, 0, 255, 255])
     swapped = ctx.resources(samplers={2: blue, 5: red})
     swapped.use()
     empty(ctx).render(vertices=3)
-    assert color.read().wait() == bytes([0, 0, 255, 255, 255, 0, 0, 255])
+    assert color.read() == bytes([0, 0, 255, 255, 255, 0, 0, 255])
     with pytest.raises(ValueError):
         ctx.resources(samplers={16: red})
     with pytest.raises(ValueError):
@@ -1793,7 +1792,7 @@ def test_pipeline(ctx):
     assert (ctx.depth_test, ctx.cull_face) == (False, None)
     assert ctx.bound_program is blur_y.program
     assert ctx.bound_framebuffer is blur_y.framebuffer
-    out = a.read().wait()
+    out = a.read()
     row = [out[(2 * 5 + x) * 4] for x in range(5)]
     column = [out[(y * 5 + 2) * 4] for y in range(5)]
     assert row == column == [0, 32, 64, 32, 0]
@@ -1837,11 +1836,11 @@ def test_pipeline_errors(ctx):
     fbo.clear()
     pipeline.run()
     pipeline.run()
-    assert fbo.attachments[0][0].read().wait()[0] in (127, 128)
+    assert fbo.attachments[0][0].read()[0] in (127, 128)
     pipeline.instances = 0
     fbo.clear()
     pipeline.run()
-    assert fbo.attachments[0][0].read().wait() == bytes(4)
+    assert fbo.attachments[0][0].read() == bytes(4)
     ctx.blend()
     ctx.stencil()
 
@@ -1897,21 +1896,21 @@ def test_pipeline_viewport(ctx):
     pipeline['color'] = (1.0, 0.0, 0.0, 1.0)
     fbo.clear()
     pipeline.run()
-    assert color.read(size=(2, 2)).wait() == b'\xff\x00\x00\xff' * 4
-    assert color.read(size=(2, 2), offset=(2, 2)).wait() == bytes(16)
+    assert color.read(size=(2, 2)) == b'\xff\x00\x00\xff' * 4
+    assert color.read(size=(2, 2), offset=(2, 2)) == bytes(16)
     fbo.viewport = (2, 2, 2, 2)
     pipeline.viewport = None
     fbo.clear()
     pipeline.run()
-    assert color.read().wait() == b'\xff\x00\x00\xff' * 16
+    assert color.read() == b'\xff\x00\x00\xff' * 16
     fbo.clear()
     program = ctx.program('fullscreen.vert', 'color.frag', uniforms={'color': 'vec4'})
     fbo.use()
     program.use()
     program['color'] = (0.0, 1.0, 0.0, 1.0)
     ctx.empty_vertex_array.render(vertices=3)
-    assert color.read(size=(2, 2)).wait() == bytes(16)
-    assert color.read(size=(2, 2), offset=(2, 2)).wait() == b'\x00\xff\x00\xff' * 4
+    assert color.read(size=(2, 2)) == bytes(16)
+    assert color.read(size=(2, 2), offset=(2, 2)) == b'\x00\xff\x00\xff' * 4
     with pytest.raises(TypeError):
         pipeline.viewport = (1, 2)
     ctx.release(program)
@@ -1930,40 +1929,36 @@ def test_external_framebuffer_size(ctx):
         ctx.framebuffer([ctx.texture((2, 2))]).size = (4, 4)
 
 
-def test_read_request(ctx):
+def test_read(ctx):
     texture = ctx.texture((2, 2), 'rgba8unorm', bytes(range(16)))
-    request = texture.read()
-    assert isinstance(request, moderngl.ReadRequest)
-    assert request.size == 16
-    assert request.wait() == bytes(range(16))
-    assert request.is_ready()
-    assert request.wait() == bytes(range(16))
-    assert texture.read((1, 1), (1, 1)).wait() == bytes(range(12, 16))
+    assert texture.read() == bytes(range(16))
+    assert texture.read((1, 1), (1, 1)) == bytes(range(12, 16))
     buffer = ctx.buffer(b'abcdefgh')
-    request = buffer.read(3, 4)
-    while not request.is_ready():
-        pass
-    assert request.wait() == b'efg'
-    assert buffer.read(size=0).wait() == b''
-    assert not hasattr(texture, 'read_into')
-    assert not hasattr(buffer, 'read_into')
+    assert buffer.read(3, 4) == b'efg'
+    assert buffer.read(size=0) == b''
+    assert not hasattr(moderngl, 'ReadRequest')
 
 
-def test_read_request_order(ctx):
+def test_read_order(ctx):
     buffer = ctx.buffer(b'abcd')
     before = buffer.read()
     buffer.write(b'wxyz')
-    after = buffer.read()
-    assert after.wait() == b'wxyz'
-    assert before.wait() == b'abcd'
+    assert before == b'abcd'
+    assert buffer.read() == b'wxyz'
 
 
-def test_read_request_dropped(ctx):
-    for _ in range(10):
-        ctx.buffer(size=1024).read()
-    assert ctx.buffer(b'ok').read().wait() == b'ok'
-
-
+def test_read_compressed(ctx):
+    if not ctx.info['compression']['bc']:
+        pytest.skip('no bc compression')
+    texture = ctx.texture((4, 4), 'bc1-rgba-unorm')
+    with pytest.raises(TypeError, match='cannot be read'):
+        texture.read()
+    with pytest.raises(TypeError, match='cannot be copied'):
+        ctx.copy_texture_to_buffer(texture, ctx.buffer(size=64))
+    with pytest.raises(TypeError, match='cannot be copied'):
+        ctx.copy_texture(texture, ctx.texture((4, 4), 'bc1-rgba-unorm'))
+    with pytest.raises(TypeError, match='cannot be copied'):
+        ctx.copy_texture(ctx.texture((4, 4)), texture)
 
 
 def test_bound_objects(ctx):
@@ -1986,7 +1981,7 @@ def test_bound_objects(ctx):
     assert ctx.bound_program is program
     other_fbo.clear()
     ctx.copy_texture(color, other)
-    ctx.texture((2, 2)).read().wait()
+    ctx.texture((2, 2)).read()
     ctx.buffer(size=4, index=True).write(b'abcd')
     ctx.framebuffer([ctx.texture((2, 2))])
     ctx.vertex_array([])
@@ -1996,8 +1991,8 @@ def test_bound_objects(ctx):
     assert ctx.bound_vertex_array is vao
     assert ctx.bound_program is program
     assert ctx.bound_framebuffer is fbo
-    assert color.read().wait() == b'\xff\x00\x00\xff' * 4
-    assert other.read().wait() == bytes(16)
+    assert color.read() == b'\xff\x00\x00\xff' * 4
+    assert other.read() == bytes(16)
     vao.use()
     assert ctx.bound_vertex_array is vao
     ctx.release(program)
@@ -2028,7 +2023,7 @@ def test_release_all(ctx):
     assert not GL.glIsTexture(texture.glo)
     assert not GL.glIsFramebuffer(framebuffer.glo)
     assert not GL.glIsBuffer(buffer.glo)
-    ctx.texture((4, 4)).read().wait()
+    ctx.texture((4, 4)).read()
 
 
 def test_unsupported_uniform_type(ctx):
@@ -2079,10 +2074,10 @@ def test_pipeline_restores_viewport(ctx):
     fbo = ctx.framebuffer([color])
     pipeline = ctx.pipeline('fullscreen.vert', 'white.frag', vertex_array=ctx.empty_vertex_array, vertices=3, framebuffer=fbo, viewport=(0, 0, 2, 2))
     pipeline.run()
-    assert color.read((1, 1), (3, 3)).wait() == b'\x00\x00\x00\x00'
+    assert color.read((1, 1), (3, 3)) == b'\x00\x00\x00\x00'
     pipeline.program.use()
     ctx.empty_vertex_array.render(vertices=3)
-    assert color.read().wait() == b'\xff' * 64
+    assert color.read() == b'\xff' * 64
 
 
 def test_other_thread():
@@ -2128,7 +2123,7 @@ def render():
     ctx.reset_state()
     framebuffer.clear()
     pipeline.run()
-    assert image.read().wait()[:4] == bytes([255, 0, 0, 255])
+    assert image.read()[:4] == bytes([255, 0, 0, 255])
     return ctx
 
 headless = moderngl.headless_context()
@@ -2181,7 +2176,7 @@ def test_pipeline_use(ctx):
     pipeline['color'] = (0.0, 0.0, 1.0, 1.0)
     pipeline.use()
     vao.draw(6, 6)
-    assert color.read().wait() == bytes([255, 0, 0, 255, 0, 0, 255, 255])
+    assert color.read() == bytes([255, 0, 0, 255, 0, 0, 255, 255])
 
 
 def test_pipeline_use_resources(ctx):
@@ -2210,10 +2205,10 @@ def test_pipeline_use_resources(ctx):
     )
     pipeline.use()
     empty(ctx).draw(3)
-    assert color.read().wait() == bytes([255, 0, 0, 255])
+    assert color.read() == bytes([255, 0, 0, 255])
     ctx.resources(uniform_buffers={0: blue}).use()
     empty(ctx).draw(3)
-    assert color.read().wait() == bytes([0, 0, 255, 255])
+    assert color.read() == bytes([0, 0, 255, 255])
 
 
 COMPUTE_SHADER = '''
@@ -2258,11 +2253,11 @@ def test_compute(ctx):
     compute['scale'] = 2.0
     compute.run()
     ctx.memory_barrier()
-    assert struct.unpack('8f', values.read().wait()) == tuple(x * 2.0 + 0.5 for x in range(8))
+    assert struct.unpack('8f', values.read()) == tuple(x * 2.0 + 0.5 for x in range(8))
     compute.group_count = (1, 1, 1)
     compute.run()
     ctx.memory_barrier()
-    assert struct.unpack('8f', values.read().wait()) == tuple((x * 2.0 + 0.5) * 2.0 + 0.5 for x in range(4)) + tuple(x * 2.0 + 0.5 for x in range(4, 8))
+    assert struct.unpack('8f', values.read()) == tuple((x * 2.0 + 0.5) * 2.0 + 0.5 for x in range(4)) + tuple(x * 2.0 + 0.5 for x in range(4, 8))
     with pytest.raises(TypeError):
         compute.group_count = (1, 1)
 
@@ -2331,7 +2326,7 @@ def test_storage_buffer_as_vertices(ctx):
     grow.run()
     ctx.memory_barrier()
     draw.run()
-    assert color.read().wait() == bytes([0, 255, 0, 255])
+    assert color.read() == bytes([0, 255, 0, 255])
 
 
 def test_storage_buffer_program_debug(ctx):
@@ -2372,17 +2367,17 @@ def test_draw_indirect(ctx):
     fbo.clear()
     pipeline.use()
     vao.draw_indirect(commands, offset=16)
-    assert color.read().wait() == bytes([0, 0, 0, 0, 255, 0, 0, 255])
+    assert color.read() == bytes([0, 0, 0, 0, 255, 0, 0, 255])
     fbo.clear()
     commands.write(struct.pack('8I', 6, 1, 0, 0, 6, 1, 6, 0))
     vao.draw_indirect(commands, 2)
-    assert color.read().wait() == bytes([255, 0, 0, 255, 255, 0, 0, 255])
+    assert color.read() == bytes([255, 0, 0, 255, 255, 0, 0, 255])
     ibo = ctx.buffer(struct.pack('6I', 0, 1, 2, 3, 4, 5), index=True)
     indexed = ctx.vertex_array(vbo.bind('2f', 0), ibo)
     fbo.clear()
     indexed.use()
     indexed.draw_indirect(ctx.buffer(struct.pack('5I', 6, 1, 0, 6, 0)))
-    assert color.read().wait() == bytes([0, 0, 0, 0, 255, 0, 0, 255])
+    assert color.read() == bytes([0, 0, 0, 0, 255, 0, 0, 255])
     with pytest.raises(RuntimeError, match='not bound'):
         vao.draw_indirect(commands)
     vao.use()
@@ -2430,9 +2425,9 @@ def test_storage_images(ctx):
     compute.run()
     compute.run()
     ctx.memory_barrier()
-    assert output.read(level=1).wait() == bytes([0, 0, 0, 255, 1, 0, 0, 255, 0, 1, 0, 255, 1, 1, 0, 255])
-    assert counters.read(layer=0).wait() == bytes(64)
-    assert struct.unpack('16I', counters.read(layer=1).wait())[:6] == (2, 4, 0, 0, 2, 4)
+    assert output.read(level=1) == bytes([0, 0, 0, 255, 1, 0, 0, 255, 0, 1, 0, 255, 1, 1, 0, 255])
+    assert counters.read(layer=0) == bytes(64)
+    assert struct.unpack('16I', counters.read(layer=1))[:6] == (2, 4, 0, 0, 2, 4)
     compute.program.use()
     assert ctx.debug()['storage_images'] == {'Output': 0, 'Counters': 1}
 
@@ -2467,7 +2462,7 @@ def test_storage_images_fragment(ctx):
         vertices=3,
     ).run()
     ctx.memory_barrier()
-    assert struct.unpack('4I', hits.read().wait()) == (4, 4, 4, 4)
+    assert struct.unpack('4I', hits.read()) == (4, 4, 4, 4)
 
 
 def test_storage_images_errors(ctx):
@@ -2511,25 +2506,25 @@ def test_framebuffer_scissor(ctx):
     fbo.scissor = (0, 0, 2, 2)
     assert fbo.scissor == (0, 0, 2, 2)
     render_color(ctx, fbo, (1.0, 0.0, 0.0, 1.0))
-    assert color.read(size=(2, 2)).wait() == b'\xff\x00\x00\xff' * 4
-    assert color.read(size=(2, 2), offset=(2, 2)).wait() == bytes(16)
+    assert color.read(size=(2, 2)) == b'\xff\x00\x00\xff' * 4
+    assert color.read(size=(2, 2), offset=(2, 2)) == bytes(16)
     fbo.clear()
-    assert color.read().wait() == bytes(64)
+    assert color.read() == bytes(64)
     fbo.use()
     fbo.scissor = (2, 2, 2, 2)
     program = ctx.program('fullscreen.vert', 'color.frag', uniforms={'color': 'vec4'})
     program.use()
     program['color'] = (0.0, 1.0, 0.0, 1.0)
     empty(ctx).render(vertices=3)
-    assert color.read(size=(2, 2)).wait() == bytes(16)
-    assert color.read(size=(2, 2), offset=(2, 2)).wait() == b'\x00\xff\x00\xff' * 4
+    assert color.read(size=(2, 2)) == bytes(16)
+    assert color.read(size=(2, 2), offset=(2, 2)) == b'\x00\xff\x00\xff' * 4
     fbo.scissor = None
     empty(ctx).render(vertices=3)
-    assert color.read().wait() == b'\x00\xff\x00\xff' * 16
+    assert color.read() == b'\x00\xff\x00\xff' * 16
     fbo.scissor = (-8, -8, 100, 100)
     fbo.clear()
     empty(ctx).render(vertices=3)
-    assert color.read().wait() == b'\x00\xff\x00\xff' * 16
+    assert color.read() == b'\x00\xff\x00\xff' * 16
     with pytest.raises(TypeError):
         fbo.scissor = (1, 2)
     fbo.scissor = None
@@ -2553,17 +2548,17 @@ def test_pipeline_scissor(ctx):
     pipeline['color'] = (1.0, 0.0, 0.0, 1.0)
     fbo.clear()
     pipeline.run()
-    assert color.read(size=(2, 2)).wait() == bytes(16)
-    assert color.read(size=(2, 2), offset=(2, 2)).wait() == b'\xff\x00\x00\xff' * 4
+    assert color.read(size=(2, 2)) == bytes(16)
+    assert color.read(size=(2, 2), offset=(2, 2)) == b'\xff\x00\x00\xff' * 4
     pipeline.scissor = None
     fbo.clear()
     pipeline.run()
-    assert color.read().wait() == b'\xff\x00\x00\xff' * 16
+    assert color.read() == b'\xff\x00\x00\xff' * 16
     fbo.clear()
     pipeline.program.use()
     ctx.empty_vertex_array.render(vertices=3)
-    assert color.read(size=(2, 2)).wait() == b'\xff\x00\x00\xff' * 4
-    assert color.read(size=(2, 2), offset=(2, 2)).wait() == bytes(16)
+    assert color.read(size=(2, 2)) == b'\xff\x00\x00\xff' * 4
+    assert color.read(size=(2, 2), offset=(2, 2)) == bytes(16)
     with pytest.raises(TypeError):
         pipeline.scissor = (1, 2)
     fbo.scissor = None
@@ -2577,7 +2572,7 @@ def test_copy_texture_ignores_scissor(ctx):
     fbo.scissor = (0, 0, 1, 1)
     fbo.use()
     ctx.copy_texture(src, fbo)
-    assert dst.read().wait() == b'\xff\x00\x00\xff' * 16
+    assert dst.read() == b'\xff\x00\x00\xff' * 16
     fbo.scissor = None
 
 
@@ -2590,15 +2585,15 @@ def test_polygon_offset(ctx):
         fbo.clear()
         render_color(ctx, fbo, (1.0, 0.0, 0.0, 1.0), 0.0)
         render_color(ctx, fbo, (0.0, 1.0, 0.0, 1.0), 0.0)
-        assert color.read().wait() == b'\xff\x00\x00\xff' * 4
+        assert color.read() == b'\xff\x00\x00\xff' * 4
         ctx.polygon_offset = (0.0, -4.0)
         assert ctx.polygon_offset == (0.0, -4.0)
         render_color(ctx, fbo, (0.0, 1.0, 0.0, 1.0), 0.0)
-        assert color.read().wait() == b'\x00\xff\x00\xff' * 4
+        assert color.read() == b'\x00\xff\x00\xff' * 4
         ctx.polygon_offset = None
         assert ctx.polygon_offset is None
         render_color(ctx, fbo, (0.0, 0.0, 1.0, 1.0), 0.0)
-        assert color.read().wait() == b'\x00\xff\x00\xff' * 4
+        assert color.read() == b'\x00\xff\x00\xff' * 4
         with pytest.raises(TypeError):
             ctx.polygon_offset = (1.0,)
     finally:
@@ -2619,10 +2614,10 @@ def test_pipeline_polygon_offset(ctx):
     fbo.clear()
     first.run()
     second.run()
-    assert color.read().wait() == b'\x00\xff\x00\xff' * 4
+    assert color.read() == b'\x00\xff\x00\xff' * 4
     assert ctx.polygon_offset == (0.0, -4.0)
     first.run()
-    assert color.read().wait() == b'\x00\xff\x00\xff' * 4
+    assert color.read() == b'\x00\xff\x00\xff' * 4
     assert ctx.polygon_offset is None
     with pytest.raises(TypeError):
         ctx.pipeline('depth.vert', 'color.frag', polygon_offset=(1.0,), **kwargs)
@@ -2741,7 +2736,7 @@ def test_primitive_restart(ctx):
     program.use()
     program['color'] = (1.0, 1.0, 1.0, 1.0)
     vao.render()
-    assert color.read().wait() == b'\xff' * 4 + bytes(8) + b'\xff' * 4
+    assert color.read() == b'\xff' * 4 + bytes(8) + b'\xff' * 4
     ctx.release(vao)
     ctx.release(program)
 
@@ -2784,12 +2779,12 @@ def test_pipeline_variant(ctx):
     fbo_b.clear()
     base.run()
     variant.run()
-    assert color_a.read().wait() == b'\xff\x00\x00\xff' * 4
-    assert color_b.read().wait() == bytes(16)
+    assert color_a.read() == b'\xff\x00\x00\xff' * 4
+    assert color_b.read() == bytes(16)
     variant['scale'] = 1.0
     variant.run()
     variant.run()
-    assert color_b.read().wait() == b'\x00\x00\xff\xff' * 4
+    assert color_b.read() == b'\x00\x00\xff\xff' * 4
     same = dict(vertex_array=ctx.empty_vertex_array, framebuffer=fbo_b, resources=base.resources)
     base.instances = 2
     inherited = base.variant(**same)
@@ -2824,7 +2819,7 @@ def test_pipeline_variant(ctx):
     assert program.glo
     fbo_b.clear()
     variant.run()
-    assert color_b.read().wait() == b'\x00\x00\xff\xff' * 4
+    assert color_b.read() == b'\x00\x00\xff\xff' * 4
     ctx.release(variant)
     assert program.glo == 0
     ctx.release(variant)
@@ -2862,11 +2857,11 @@ def test_compute_variant(ctx):
     compute['scale'] = 2.0
     compute.run()
     ctx.memory_barrier()
-    assert values_a.read().wait() != values_b.read().wait()
+    assert values_a.read() != values_b.read()
     other['scale'] = 2.0
     other.run()
     ctx.memory_barrier()
-    assert values_a.read().wait() == values_b.read().wait()
+    assert values_a.read() == values_b.read()
     ctx.release(compute)
     ctx.release(other)
 

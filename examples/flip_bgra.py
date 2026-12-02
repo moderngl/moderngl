@@ -91,7 +91,7 @@ scene.run()
 flip_bgra.run()
 ctx.end_frame()
 
-surface = pygame.image.frombuffer(output.read().wait(), size, 'BGRA')
+surface = pygame.image.frombuffer(output.read(), size, 'BGRA')
 pygame.image.save(surface, 'temp_flip_bgra.png')
 print('saved temp_flip_bgra.png, the red marker is top left')
 

@@ -39,7 +39,7 @@ Shaders and programs
 Buffers
 - ctx.buffer(data) stays. ctx.buffer(reserve=N) becomes ctx.buffer(size=N). dynamic=True becomes usage='dynamic_draw'.
 - Index buffers are created with ctx.buffer(data, index=True) and can only be used as index buffers. Every other buffer can be used for anything: vertex attributes, uniform buffers, storage buffers, copies. buffer.index tells which one it is.
-- buffer.write(data, offset) stays. buffer.read(size, offset) returns a request, buffer.read().wait() returns the bytes. read_into() does not exist. orphan() and clear() do not exist, write new data or create a new buffer.
+- buffer.write(data, offset) stays. buffer.read(size, offset) stays and returns bytes. read_into() does not exist. orphan() and clear() do not exist, write new data or create a new buffer.
 - ctx.copy_buffer(dst, src, size, read_offset, write_offset) becomes ctx.copy_buffer(src, dst, size, src_offset=, dst_offset=). Note the source comes first.
 - buffer.bind_to_uniform_block(binding) becomes buffer.use(binding) for direct rendering, or a Resources entry. buffer.view(offset, size) binds a range.
 - buffer.bind_to_storage_buffer(binding) becomes a storage buffer in resources: ctx.resources(storage_buffers={binding: buffer}).
@@ -64,7 +64,7 @@ Textures and samplers
 - ctx.depth_texture(size) becomes ctx.texture(size, 'depth24plus'), also 'depth16unorm', 'depth32float' and 'depth24plus-stencil8'.
 - ctx.renderbuffer(size) becomes ctx.texture(size, format), a texture that is never sampled costs the same. ctx.renderbuffer(size, samples=4) and samples=4 become multisampled=True, which always means 4 samples and is a renderbuffer internally. Other sample counts are not supported.
 - ctx.texture_array((w, h, layers)) becomes ctx.texture((w, h), format, data, array=layers). ctx.texture_cube(size) becomes ctx.texture(size, format, data, cubemap=True), faces in the order +x -x +y -y +z -z. ctx.texture3d does not exist.
-- texture.write(data, viewport) becomes texture.write(data, size, offset, layer=None, level=0). texture.read() reads the whole level and returns a request, texture.read().wait() returns the bytes. Rows are always aligned to 4 bytes, there is no alignment argument.
+- texture.write(data, viewport) becomes texture.write(data, size, offset, layer=None, level=0). texture.read() reads the whole level and returns bytes. Rows are always aligned to 4 bytes, there is no alignment argument.
 - texture.build_mipmaps() becomes ctx.texture(..., levels=0) to allocate the chain and texture.mipmaps() to generate it.
 - Filtering, wrapping, anisotropy and depth compare live on samplers, not textures: sampler = ctx.sampler(texture, min_filter='nearest', mag_filter='nearest', wrap_x='clamp_to_edge', wrap_y='clamp_to_edge', anisotropy=8.0, compare_func='lequal'). texture.filter, repeat_x, repeat_y, swizzle and compare_func on textures are gone. Swizzle is not supported.
 - texture.use(location) becomes sampler.use(unit) for direct rendering, or Resources.
@@ -81,7 +81,7 @@ Framebuffers
 - fbo.clear(r, g, b, a, depth=1.0) becomes framebuffer.clear_color = (r, g, b, a), framebuffer.clear_depth = 1.0, framebuffer.clear(). With several color attachments clear_color is a tuple of values. framebuffer.clear([0]) clears selected attachments.
 - ctx.clear(...) becomes ctx.screen.clear_color = ... then ctx.screen.clear(), but usually you clear your own framebuffer and present.
 - fbo.use() stays and applies framebuffer.viewport and framebuffer.scissor. fbo.scissor = (x, y, w, h) stays, None disables it. ctx.scissor becomes ctx.bound_framebuffer.scissor. Clears and copies ignore the scissor. color_mask is not wrapped, call OpenGL directly and restore.
-- fbo.read(...) becomes reading a texture: render into a texture, resolve if multisampled, texture.read().wait(). On OpenGL the read happens right away and the request is already ready. request.is_ready() checks without waiting, in the browser wait() raises until it is ready.
+- fbo.read(...) becomes reading a texture: render into a texture, resolve if multisampled, texture.read(). Reads return bytes right away, also in the browser. To read without stalling, copy_texture_to_buffer() into a buffer and read it one frame later.
 - ctx.copy_framebuffer(dst, src) becomes ctx.copy_texture(src, dst). Note the source comes first. Copies are 1:1, scaling and flipping is a fullscreen pass.
 
 State

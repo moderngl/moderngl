@@ -34,7 +34,7 @@ pip install --pre moderngl
 >>> import moderngl
 >>> ctx = moderngl.get_context()
 >>> buf = ctx.buffer(b'Hello World!')  # allocated on the GPU
->>> buf.read().wait()
+>>> buf.read()
 b'Hello World!'
 ```
 

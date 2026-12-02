@@ -70,7 +70,7 @@ def capture(path, out, frames):
         output = ctx.texture(image.size, 'rgba8unorm')
         ctx.copy_texture(image, output)
         w, h = image.size
-        img = Image.frombytes('RGBA', (w, h), output.read().wait()).transpose(Image.FLIP_TOP_BOTTOM).convert('RGB')
+        img = Image.frombytes('RGBA', (w, h), output.read()).transpose(Image.FLIP_TOP_BOTTOM).convert('RGB')
         if path in CROP:
             img = img.crop(CROP[path])
             w, h = img.size
