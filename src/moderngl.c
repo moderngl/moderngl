@@ -2136,7 +2136,6 @@ static PyObject * read_texture(
         }
         return NULL;
     }
-    memset(PyBytes_AsString(data), 0, (size_t)size);
     glBindFramebuffer(GL_READ_FRAMEBUFFER, framebuffer);
     glReadPixels(
         region.x, region.y, region.width, region.height, self->fmt->format, self->fmt->type, PyBytes_AsString(data)
