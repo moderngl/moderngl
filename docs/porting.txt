@@ -23,7 +23,7 @@ Context
 Frames
 - Call ctx.start_frame() at the start of every frame. It resets the state to defaults, binds and clears ctx.screen.
 - Render into a texture and end with ctx.present(image), which copies it to the screen 1:1 and flushes. Then swap the window buffers with the window library, for example pygame.display.flip().
-- ctx.reset_state() alone restores defaults after other code touched OpenGL. ctx.end_frame() binds framebuffer 0, unbinds and disables the state and flushes, call it before swapping. ctx.finish() does not exist, reads wait for the GPU anyway.
+- ctx.reset_state() alone restores defaults after other code touched OpenGL. ctx.end_frame() binds framebuffer 0, unbinds and disables the state, turns depth and stencil writes back on and flushes, call it before swapping. ctx.finish() does not exist, reads wait for the GPU anyway.
 
 Shaders and programs
 - Shader sources go into a plain dict, ctx.shaders['name.vert'] = source, and are referenced by name. #include "name" includes another entry. ctx.source(name) returns the expanded source.

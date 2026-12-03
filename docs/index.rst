@@ -240,7 +240,7 @@ Frames
 ``ctx.start_frame(reset=True, clear=True)`` calls ``ctx.reset_state()`` and clears the screen color to zero.
 Use ``ctx.reset_state()`` alone when rendering is not frame oriented, for example headless.
 
-``ctx.end_frame(clean=True, flush=True)`` binds framebuffer 0, unbinds the framebuffer, program and vertex array caches, disables the state and flushes.
+``ctx.end_frame(clean=True, flush=True)`` binds framebuffer 0, unbinds the framebuffer, program and vertex array caches, disables the state, turns depth and stencil writes back on and flushes.
 Swapping with an offscreen framebuffer bound shows a black window on macOS.
 ``ctx.present(image)`` is ``ctx.copy_texture(image, ctx.screen)`` followed by ``ctx.end_frame()``.
 
@@ -887,11 +887,12 @@ Context
     Create a framebuffer from textures or ``texture.attachment()`` tuples.
     Color attachments first, depth or depth-stencil last. All attachments must have the same size and all or none multisampled.
 
-.. py:method:: Context.pipeline(vertex_shader, fragment_shader, *, samplers=None, uniform_buffers=None, storage_buffers=None, storage_images=None, uniforms=None, vertex_array, framebuffer, resources=None, vertices=None, instances=1, first=0, mode=None, viewport=None, depth_test=False, depth_write=True, depth_func='less', cull_face=None, blend=None, stencil=None) -> Pipeline
+.. py:method:: Context.pipeline(vertex_shader, fragment_shader, *, samplers=None, uniform_buffers=None, storage_buffers=None, storage_images=None, uniforms=None, vertex_array, framebuffer, resources=None, vertices=None, instances=1, first=0, mode=None, viewport=None, scissor=None, polygon_offset=None, depth_test=False, depth_write=True, depth_func='less', cull_face=None, blend=None, stencil=None) -> Pipeline
 
     Create a pipeline with a private program and its full state.
     ``blend`` and ``stencil`` take the keyword arguments of ``ctx.blend()`` and ``ctx.stencil()`` as a dict.
     ``mode`` and ``vertices`` default to the vertex array.
+    ``viewport`` and ``scissor`` ignore the framebuffer values, ``polygon_offset`` is ``(factor, units)``.
 
 .. py:method:: Context.compute(compute_shader, *, samplers=None, uniform_buffers=None, storage_buffers=None, storage_images=None, uniforms=None, resources=None, group_count=(1, 1, 1)) -> ComputeShader
 
@@ -944,15 +945,18 @@ Context
     Enable the stencil test, or disable it without arguments.
     Operations default to ``keep``, the back face arguments default to the front ones.
 
-.. py:method:: Context.start_frame()
+.. py:method:: Context.start_frame(reset=True, clear=True)
 
-    Start a frame, same as ``ctx.reset_state()`` for now.
-    Depth test, culling, blending and stencil are off, ``ctx.screen`` is bound with its viewport,
-    no program, vertex array, sampler, texture or buffer stays bound.
+    Start a frame. ``reset`` calls ``ctx.reset_state()``: depth test, culling, blending, stencil, scissor and polygon offset are off,
+    ``ctx.screen`` is bound with its viewport, no program, vertex array, sampler, texture or buffer stays bound.
+    ``clear`` clears the screen color to zero, a starting value rather than a background color.
 
-.. py:method:: Context.end_frame()
+.. py:method:: Context.end_frame(clean=True, flush=True)
 
-    End a frame, calls ``glFlush``. Swapping the window buffers is left to the window library.
+    End a frame. ``clean`` binds framebuffer 0 and forgets the bound framebuffer, program and vertex array,
+    disables depth test, culling, blending, stencil, scissor, polygon offset, primitive restart, program point size and seamless cubemaps,
+    and turns depth and stencil writes back on, so a window library or an overlay finds plain OpenGL state.
+    ``flush`` calls ``glFlush``. Swapping the window buffers is left to the window library.
 
 .. py:method:: Context.present(texture)
 
@@ -1054,6 +1058,11 @@ Context
     :type: str | None
 
     ``'front'``, ``'back'``, ``'front_and_back'`` or ``None`` for no culling, the default. Front faces are counter clockwise.
+
+.. py:attribute:: Context.polygon_offset
+    :type: tuple[float, float] | None
+
+    ``(factor, units)`` for direct rendering, ``None`` disables it, the default. It only offsets triangles, not lines or points.
 
 Buffer
 ~~~~~~
@@ -1304,6 +1313,11 @@ Framebuffer
 
     ``(x, y, width, height)`` for direct rendering, the whole framebuffer by default.
 
+.. py:attribute:: Framebuffer.scissor
+    :type: tuple[int, int, int, int] | None
+
+    ``(x, y, width, height)`` for direct rendering, applied by ``use()``. ``None`` disables it, the default. Clears and copies ignore it.
+
 .. py:attribute:: Framebuffer.clear_color
     :type: tuple
 
@@ -1387,6 +1401,11 @@ Pipeline
     :type: tuple[int, int, int, int] | None
 
     The viewport, writable. ``None`` uses the whole framebuffer.
+
+.. py:attribute:: Pipeline.scissor
+    :type: tuple[int, int, int, int] | None
+
+    The scissor, writable. ``None`` disables it, the framebuffer scissor is ignored.
 
 ComputeShader
 ~~~~~~~~~~~~~
