@@ -1473,10 +1473,12 @@ static PyObject * load_shader(PyObject * shaders, PyObject * name, int32_t depth
     Py_DECREF(source);
     PyObject * parts = PyList_New(0);
     int32_t count = (int32_t)PyList_Size(lines);
+    Py_ssize_t total = 0;
 
     for (int32_t i = 0; i < count; ++i) {
         PyObject * line = PyList_GetItem(lines, i);
         const char * text = PyUnicode_AsUTF8(line);
+        total += PyUnicode_GetLength(line);
 
         while (*text == ' ' || *text == '\t') {
             text += 1;
@@ -1507,8 +1509,16 @@ static PyObject * load_shader(PyObject * shaders, PyObject * name, int32_t depth
             return NULL;
         }
 
+        total += PyUnicode_GetLength(include);
         PyList_Append(parts, include);
         Py_DECREF(include);
+
+        if (total > 1024 * 1024) {
+            PyErr_Format(PyExc_ValueError, "too large shader after includes in \"%U\"", name);
+            Py_DECREF(parts);
+            Py_DECREF(lines);
+            return NULL;
+        }
 
         PyObject * line_directive = PyUnicode_FromFormat("\n#line %d\n", i + 2);
         PyList_Append(parts, line_directive);
@@ -1675,12 +1685,15 @@ static void upload_uniform(UniformBinding * b, void * ptr) {
     }
 }
 
-static int flatten(PyObject * obj, PyObject * res) {
+static int flatten(PyObject * obj, PyObject * res, int32_t depth) {
     if (PyUnicode_Check(obj)) {
         return 0;
     }
     if (!PySequence_Check(obj)) {
         return PyNumber_Check(obj) && !PyList_Append(res, obj);
+    }
+    if (depth >= 4) {
+        return 0;
     }
     PyObject * seq = PySequence_Fast(obj, "");
     if (!seq) {
@@ -1688,7 +1701,7 @@ static int flatten(PyObject * obj, PyObject * res) {
     }
     int32_t count = (int32_t)PySequence_Fast_GET_SIZE(seq);
     for (int32_t i = 0; i < count; ++i) {
-        if (!flatten(PySequence_Fast_GET_ITEM(seq, i), res)) {
+        if (!flatten(PySequence_Fast_GET_ITEM(seq, i), res, depth + 1)) {
             Py_DECREF(seq);
             return 0;
         }
@@ -1716,7 +1729,7 @@ static int pack_uniform(UniformBinding * b, PyObject * name, PyObject * value, c
     }
 
     PyObject * values = PyList_New(0);
-    if (!flatten(value, values)) {
+    if (!flatten(value, values, 0)) {
         Py_DECREF(values);
         PyErr_Clear();
         PyErr_Format(PyExc_TypeError, "uniform \"%U\" must be a number or a nested sequence of numbers", name);
@@ -2117,6 +2130,12 @@ static PyObject * read_texture(
     }
 
     PyObject * data = PyBytes_FromStringAndSize(NULL, (Py_ssize_t)size);
+    if (!data) {
+        if (temporary) {
+            glDeleteFramebuffers(1, &framebuffer);
+        }
+        return NULL;
+    }
     memset(PyBytes_AsString(data), 0, (size_t)size);
     glBindFramebuffer(GL_READ_FRAMEBUFFER, framebuffer);
     glReadPixels(
@@ -2330,7 +2349,7 @@ static int parse_storage_image(Context * ctx, PyObject * obj, StorageImageSlot *
         PyErr_Format(PyExc_ValueError, "storage images cannot be compressed");
         return 0;
     }
-    if (res->layer >= res->texture->layer_count || res->level < 0 || res->level >= res->texture->level_count) {
+    if ((layer != Py_None && res->layer < 0) || res->layer >= res->texture->layer_count || res->level < 0 || res->level >= res->texture->level_count) {
         PyErr_Format(PyExc_ValueError, "invalid layer or level");
         return 0;
     }
