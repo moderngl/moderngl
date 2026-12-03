@@ -23,7 +23,8 @@ A rewrite of ModernGL as a single C file with no dependencies, keeping the OpenG
 - Queries, debug output, streaming and mesh shaders work through small extension modules on the same objects.
 - Geometry and tessellation shaders, transform feedback and 3D textures are not supported.
 - `create_context()` is deprecated, use `get_context()`.
-- `headless_context()` creates a hidden context with EGL, WGL or CGL, glcontext is no longer needed for headless rendering.
+- `loader(headless=True)` creates a hidden context with EGL, WGL or CGL, `init()` loads OpenGL with it, glcontext is no longer needed for headless rendering.
+- `ctx.loader` is the loader OpenGL was loaded with, extensions load their functions with `ctx.loader.load_opengl_function(name)`.
 
 ## [5.x unreleased](https://github.com/moderngl/moderngl/compare/5.10.0...main)
 

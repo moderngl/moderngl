@@ -17,7 +17,7 @@ SEVERITIES = {0x9146: 'high', 0x9147: 'medium', 0x9148: 'low', 0x826B: 'notifica
 class Debug:
     def __init__(self, callback=None):
         def load(name, *signature):
-            return GLAPI(*signature)(moderngl.get_proc_address(name))
+            return GLAPI(*signature)(moderngl.get_context().loader.load_opengl_function(name))
 
         u32, i32, ptr = ctypes.c_uint32, ctypes.c_int32, ctypes.c_void_p
         self.glEnable = load('glEnable', None, u32)

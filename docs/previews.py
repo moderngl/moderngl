@@ -43,7 +43,8 @@ def capture(path, out, frames):
 
     def set_mode(size, *args, **kwargs):
         state['size'] = tuple(size)
-        state['headless'] = moderngl.headless_context()
+        state['headless'] = moderngl.loader(headless=True)
+        moderngl.init(state['headless'])
 
     pygame = Namespace('pygame')
     pygame.display = Namespace('pygame.display')

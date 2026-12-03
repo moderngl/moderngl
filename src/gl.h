@@ -125,6 +125,18 @@ enum {
 static const uint32_t GL_INVALID_INDEX = 0xFFFFFFFF;
 
 static THREAD_LOCAL int gl_loaded;
+static THREAD_LOCAL PyObject * gl_loader;
+
+typedef struct ContextHandles {
+    void * library;
+    void * window;
+    void * display;
+    void * draw;
+    void * read;
+    void * context;
+    int glx;
+    int owned;
+} ContextHandles;
 #ifdef EXTERN_GL
 static const char * gl_backend = "webgl";
 #else
@@ -279,7 +291,6 @@ typedef struct GLFunction {
 } GLFunction;
 
 static void * gl_library;
-static THREAD_LOCAL PyObject * gl_loader;
 static void * (GLAPI * get_proc_address)(const char * name);
 
 #ifdef _WIN32
@@ -308,7 +319,7 @@ static void * default_loader_load(const char * name) {
     return res;
 }
 
-static int headless_create(void ** handles) {
+static int context_create(ContextHandles * h) {
     HMODULE opengl32 = LoadLibraryA("opengl32.dll");
     if (!opengl32) {
         PyErr_Format(PyExc_RuntimeError, "cannot load opengl32.dll");
@@ -368,22 +379,47 @@ static int headless_create(void ** handles) {
         return 0;
     }
 
-    handles[0] = (void *)opengl32;
-    handles[1] = (void *)hwnd;
-    handles[2] = (void *)hdc;
-    handles[3] = (void *)context;
+    h->library = (void *)opengl32;
+    h->window = (void *)hwnd;
+    h->display = (void *)hdc;
+    h->context = (void *)context;
+    h->owned = 1;
     return default_loader_init();
 }
 
-static void headless_release(void ** handles) {
+static int context_capture(ContextHandles * h) {
+    HMODULE opengl32 = LoadLibraryA("opengl32.dll");
+    HGLRC (WINAPI * wglGetCurrentContext)(void) = NULL;
+    HDC (WINAPI * wglGetCurrentDC)(void) = NULL;
+    *(void **)&wglGetCurrentContext = (void *)GetProcAddress(opengl32, "wglGetCurrentContext");
+    *(void **)&wglGetCurrentDC = (void *)GetProcAddress(opengl32, "wglGetCurrentDC");
+    h->library = (void *)opengl32;
+    h->display = (void *)wglGetCurrentDC();
+    h->context = (void *)wglGetCurrentContext();
+    return 1;
+}
+
+static int context_is_current(ContextHandles * h) {
+    HGLRC (WINAPI * wglGetCurrentContext)(void) = NULL;
+    *(void **)&wglGetCurrentContext = (void *)GetProcAddress((HMODULE)h->library, "wglGetCurrentContext");
+    return wglGetCurrentContext() == (HGLRC)h->context;
+}
+
+static int context_make_current(ContextHandles * h, int current) {
     BOOL (WINAPI * wglMakeCurrent)(HDC hdc, HGLRC context) = NULL;
+    *(void **)&wglMakeCurrent = (void *)GetProcAddress((HMODULE)h->library, "wglMakeCurrent");
+    return current ? wglMakeCurrent((HDC)h->display, (HGLRC)h->context) : wglMakeCurrent(NULL, NULL);
+}
+
+static void context_destroy(ContextHandles * h) {
     BOOL (WINAPI * wglDeleteContext)(HGLRC context) = NULL;
-    *(void **)&wglMakeCurrent = (void *)GetProcAddress((HMODULE)handles[0], "wglMakeCurrent");
-    *(void **)&wglDeleteContext = (void *)GetProcAddress((HMODULE)handles[0], "wglDeleteContext");
-    wglMakeCurrent(NULL, NULL);
-    wglDeleteContext((HGLRC)handles[3]);
-    ReleaseDC((HWND)handles[1], (HDC)handles[2]);
-    DestroyWindow((HWND)handles[1]);
+    *(void **)&wglDeleteContext = (void *)GetProcAddress((HMODULE)h->library, "wglDeleteContext");
+    if (context_is_current(h)) {
+        context_make_current(h, 0);
+    }
+    wglDeleteContext((HGLRC)h->context);
+    ReleaseDC((HWND)h->window, (HDC)h->display);
+    DestroyWindow((HWND)h->window);
 }
 
 #elif defined(__APPLE__)
@@ -407,7 +443,7 @@ static void * default_loader_load(const char * name) {
     return dlsym(gl_library, name);
 }
 
-static int headless_create(void ** handles) {
+static int context_create(ContextHandles * h) {
     void * cgl = dlopen("/System/Library/Frameworks/OpenGL.framework/OpenGL", RTLD_LAZY | RTLD_LOCAL);
     if (!cgl) {
         PyErr_Format(PyExc_RuntimeError, "cannot load the OpenGL framework");
@@ -437,18 +473,39 @@ static int headless_create(void ** handles) {
         return 0;
     }
 
-    handles[0] = cgl;
-    handles[1] = context;
+    h->library = cgl;
+    h->context = context;
+    h->owned = 1;
     return default_loader_init();
 }
 
-static void headless_release(void ** handles) {
+static int context_capture(ContextHandles * h) {
+    void * (* CGLGetCurrentContext)(void) = NULL;
+    h->library = dlopen("/System/Library/Frameworks/OpenGL.framework/OpenGL", RTLD_LAZY | RTLD_LOCAL);
+    *(void **)&CGLGetCurrentContext = dlsym(h->library, "CGLGetCurrentContext");
+    h->context = CGLGetCurrentContext();
+    return 1;
+}
+
+static int context_is_current(ContextHandles * h) {
+    void * (* CGLGetCurrentContext)(void) = NULL;
+    *(void **)&CGLGetCurrentContext = dlsym(h->library, "CGLGetCurrentContext");
+    return CGLGetCurrentContext() == h->context;
+}
+
+static int context_make_current(ContextHandles * h, int current) {
     int (* CGLSetCurrentContext)(void * context) = NULL;
+    *(void **)&CGLSetCurrentContext = dlsym(h->library, "CGLSetCurrentContext");
+    return !CGLSetCurrentContext(current ? h->context : NULL);
+}
+
+static void context_destroy(ContextHandles * h) {
     int (* CGLDestroyContext)(void * context) = NULL;
-    *(void **)&CGLSetCurrentContext = dlsym(handles[0], "CGLSetCurrentContext");
-    *(void **)&CGLDestroyContext = dlsym(handles[0], "CGLDestroyContext");
-    CGLSetCurrentContext(NULL);
-    CGLDestroyContext(handles[1]);
+    *(void **)&CGLDestroyContext = dlsym(h->library, "CGLDestroyContext");
+    if (context_is_current(h)) {
+        context_make_current(h, 0);
+    }
+    CGLDestroyContext(h->context);
 }
 
 #else
@@ -488,7 +545,34 @@ static void * default_loader_load(const char * name) {
 }
 
 
-static int headless_create(void ** handles) {
+static void clear_current_contexts(void) {
+    void * egl = dlopen("libEGL.so.1", RTLD_LAZY | RTLD_LOCAL | RTLD_NOLOAD);
+    if (egl) {
+        void * (* eglGetCurrentDisplay)(void) = NULL;
+        uint32_t (* eglMakeCurrent)(void * display, void * draw, void * read, void * context) = NULL;
+        *(void **)&eglGetCurrentDisplay = dlsym(egl, "eglGetCurrentDisplay");
+        *(void **)&eglMakeCurrent = dlsym(egl, "eglMakeCurrent");
+        void * display = eglGetCurrentDisplay ? eglGetCurrentDisplay() : NULL;
+        if (display) {
+            eglMakeCurrent(display, NULL, NULL, NULL);
+        }
+        dlclose(egl);
+    }
+    void * glx = dlopen("libGL.so.1", RTLD_LAZY | RTLD_LOCAL | RTLD_NOLOAD);
+    if (glx) {
+        void * (* glXGetCurrentDisplay)(void) = NULL;
+        int (* glXMakeContextCurrent)(void * display, unsigned long draw, unsigned long read, void * context) = NULL;
+        *(void **)&glXGetCurrentDisplay = dlsym(glx, "glXGetCurrentDisplay");
+        *(void **)&glXMakeContextCurrent = dlsym(glx, "glXMakeContextCurrent");
+        void * display = glXGetCurrentDisplay ? glXGetCurrentDisplay() : NULL;
+        if (display) {
+            glXMakeContextCurrent(display, 0, 0, NULL);
+        }
+        dlclose(glx);
+    }
+}
+
+static int context_create(ContextHandles * h) {
     void * egl = dlopen("libEGL.so.1", RTLD_LAZY | RTLD_LOCAL);
     if (!egl) {
         PyErr_Format(PyExc_RuntimeError, "cannot load libEGL.so.1");
@@ -532,30 +616,90 @@ static int headless_create(void ** handles) {
         return 0;
     }
     void * context = eglCreateContext(display, config, NULL, context_attribs);
+    clear_current_contexts();
     if (!context || !eglMakeCurrent(display, NULL, NULL, context)) {
         PyErr_Format(PyExc_RuntimeError, "cannot create an OpenGL 3.3 core context");
         dlclose(egl);
         return 0;
     }
 
-    handles[0] = egl;
-    handles[1] = display;
-    handles[2] = context;
+    h->library = egl;
+    h->display = display;
+    h->context = context;
+    h->owned = 1;
     return default_loader_init();
 }
 
-static void headless_release(void ** handles) {
+static int context_capture(ContextHandles * h) {
+    void * egl = dlopen("libEGL.so.1", RTLD_LAZY | RTLD_LOCAL);
+    if (egl) {
+        void * (* eglGetCurrentContext)(void) = NULL;
+        void * (* eglGetCurrentDisplay)(void) = NULL;
+        void * (* eglGetCurrentSurface)(int32_t readdraw) = NULL;
+        *(void **)&eglGetCurrentContext = dlsym(egl, "eglGetCurrentContext");
+        *(void **)&eglGetCurrentDisplay = dlsym(egl, "eglGetCurrentDisplay");
+        *(void **)&eglGetCurrentSurface = dlsym(egl, "eglGetCurrentSurface");
+        if (eglGetCurrentContext && eglGetCurrentContext()) {
+            h->library = egl;
+            h->display = eglGetCurrentDisplay();
+            h->draw = eglGetCurrentSurface(0x3059);
+            h->read = eglGetCurrentSurface(0x305A);
+            h->context = eglGetCurrentContext();
+            return 1;
+        }
+        dlclose(egl);
+    }
+    void * glx = dlopen("libGL.so.1", RTLD_LAZY | RTLD_LOCAL);
+    void * (* glXGetCurrentContext)(void) = NULL;
+    void * (* glXGetCurrentDisplay)(void) = NULL;
+    unsigned long (* glXGetCurrentDrawable)(void) = NULL;
+    unsigned long (* glXGetCurrentReadDrawable)(void) = NULL;
+    *(void **)&glXGetCurrentContext = dlsym(glx, "glXGetCurrentContext");
+    *(void **)&glXGetCurrentDisplay = dlsym(glx, "glXGetCurrentDisplay");
+    *(void **)&glXGetCurrentDrawable = dlsym(glx, "glXGetCurrentDrawable");
+    *(void **)&glXGetCurrentReadDrawable = dlsym(glx, "glXGetCurrentReadDrawable");
+    h->glx = 1;
+    h->library = glx;
+    h->display = glXGetCurrentDisplay();
+    h->draw = (void *)(uintptr_t)glXGetCurrentDrawable();
+    h->read = (void *)(uintptr_t)glXGetCurrentReadDrawable();
+    h->context = glXGetCurrentContext();
+    return 1;
+}
+
+static int context_is_current(ContextHandles * h) {
+    void * (* get_current_context)(void) = NULL;
+    *(void **)&get_current_context = dlsym(h->library, h->glx ? "glXGetCurrentContext" : "eglGetCurrentContext");
+    return get_current_context() == h->context;
+}
+
+static int context_make_current(ContextHandles * h, int current) {
+    clear_current_contexts();
+    if (!current) {
+        return 1;
+    }
+    if (h->glx) {
+        int (* glXMakeContextCurrent)(void * display, unsigned long draw, unsigned long read, void * context) = NULL;
+        *(void **)&glXMakeContextCurrent = dlsym(h->library, "glXMakeContextCurrent");
+        return glXMakeContextCurrent(h->display, (unsigned long)(uintptr_t)h->draw, (unsigned long)(uintptr_t)h->read, h->context) != 0;
+    }
     uint32_t (* eglMakeCurrent)(void * display, void * draw, void * read, void * context) = NULL;
+    *(void **)&eglMakeCurrent = dlsym(h->library, "eglMakeCurrent");
+    return eglMakeCurrent(h->display, h->draw, h->read, h->context) != 0;
+}
+
+static void context_destroy(ContextHandles * h) {
     uint32_t (* eglDestroyContext)(void * display, void * context) = NULL;
-    *(void **)&eglMakeCurrent = dlsym(handles[0], "eglMakeCurrent");
-    *(void **)&eglDestroyContext = dlsym(handles[0], "eglDestroyContext");
-    eglMakeCurrent(handles[1], NULL, NULL, NULL);
-    eglDestroyContext(handles[1], handles[2]);
+    *(void **)&eglDestroyContext = dlsym(h->library, "eglDestroyContext");
+    if (context_is_current(h)) {
+        context_make_current(h, 0);
+    }
+    eglDestroyContext(h->display, h->context);
 }
 
 #endif
 
-static int load_gl(PyObject * loader) {
+static int load_gl(PyObject * loader, int is_default) {
     const GLFunction gl_functions[] = {
         {"glActiveTexture", (void **)&glActiveTexture},
         {"glAttachShader", (void **)&glAttachShader},
@@ -683,11 +827,7 @@ static int load_gl(PyObject * loader) {
 
     PyObject * load_function = NULL;
 
-    if (loader == Py_None) {
-        if (!default_loader_init()) {
-            return 0;
-        }
-    } else {
+    if (!is_default) {
         load_function = PyObject_GetAttrString(loader, "load_opengl_function");
         if (!load_function) {
             PyErr_Clear();
@@ -755,17 +895,20 @@ static int load_gl(PyObject * loader) {
         }
         PyObject * res = PyObject_CallFunction(load_function, "s", name);
         if (!res) {
+            Py_DECREF(load_function);
+            Py_DECREF(missing);
             return 0;
         }
-        if (!PyLong_Check(res)) {
-            PyErr_Format(PyExc_TypeError, "load_opengl_function must return an int");
-            return 0;
-        }
-        optional[i] = PyLong_AsVoidPtr(res);
-        if (PyErr_Occurred()) {
-            return 0;
-        }
+        int valid = PyLong_Check(res);
+        optional[i] = valid ? PyLong_AsVoidPtr(res) : NULL;
         Py_DECREF(res);
+        if (!valid || PyErr_Occurred()) {
+            PyErr_Clear();
+            PyErr_Format(PyExc_TypeError, "load_opengl_function must return an int");
+            Py_DECREF(load_function);
+            Py_DECREF(missing);
+            return 0;
+        }
     }
 
     Py_XDECREF(load_function);
@@ -786,7 +929,7 @@ static int load_gl(PyObject * loader) {
         *optional_functions[i].ptr = optional[i] ? optional[i] : (void *)gl_trap;
     }
 
-    Py_XSETREF(gl_loader, loader == Py_None ? NULL : Py_NewRef(loader));
+    Py_XSETREF(gl_loader, Py_NewRef(loader));
     gl_loaded = 1;
     return 1;
 }
@@ -802,11 +945,7 @@ static PyObject * meth_get_proc_address(PyObject * self, PyObject * arg) {
         return NULL;
     }
 
-    if (gl_loader) {
-        return PyObject_CallMethod(gl_loader, "load_opengl_function", "s", name);
-    }
-
-    return PyLong_FromVoidPtr(default_loader_load(name));
+    return PyObject_CallMethod(gl_loader, "load_opengl_function", "s", name);
 }
 
 #else
@@ -956,7 +1095,8 @@ static void (* glMultiDrawArraysIndirect)(uint32_t mode, const void * indirect, 
 static void (* glMultiDrawElementsIndirect)(uint32_t mode, uint32_t type, const void * indirect, int32_t count, int32_t stride) = NULL;
 static void (* glBindImageTexture)(uint32_t unit, uint32_t texture, int32_t level, uint8_t layered, int32_t layer, uint32_t access, uint32_t format) = NULL;
 
-static int load_gl(PyObject * loader) {
+static int load_gl(PyObject * loader, int is_default) {
+    Py_XSETREF(gl_loader, Py_NewRef(loader));
     gl_loaded = 1;
     return 1;
 }
@@ -965,16 +1105,32 @@ static PyObject * meth_get_proc_address(PyObject * self, PyObject * arg) {
     return PyLong_FromLong(0);
 }
 
+static int default_loader_init(void) {
+    return 1;
+}
+
 static void * default_loader_load(const char * name) {
     return NULL;
 }
 
-static int headless_create(void ** handles) {
+static int context_create(ContextHandles * h) {
     PyErr_Format(PyExc_RuntimeError, "headless contexts are not available in the browser");
     return 0;
 }
 
-static void headless_release(void ** handles) {
+static int context_capture(ContextHandles * h) {
+    return 1;
+}
+
+static int context_is_current(ContextHandles * h) {
+    return 0;
+}
+
+static int context_make_current(ContextHandles * h, int current) {
+    return 0;
+}
+
+static void context_destroy(ContextHandles * h) {
 }
 
 

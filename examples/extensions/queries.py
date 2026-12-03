@@ -11,7 +11,7 @@ GLAPI = ctypes.WINFUNCTYPE if sys.platform == 'win32' else ctypes.CFUNCTYPE
 class Queries:
     def __init__(self, smoothing=0.9):
         def load(name, *signature):
-            return GLAPI(*signature)(moderngl.get_proc_address(name))
+            return GLAPI(*signature)(moderngl.get_context().loader.load_opengl_function(name))
 
         u32, i32 = ctypes.c_uint32, ctypes.c_int32
         self.glGenQueries = load('glGenQueries', None, i32, ctypes.POINTER(u32))

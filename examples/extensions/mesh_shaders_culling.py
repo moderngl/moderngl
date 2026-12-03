@@ -13,7 +13,7 @@ GLAPI = ctypes.WINFUNCTYPE if sys.platform == 'win32' else ctypes.CFUNCTYPE
 class MeshShaders:
     def __init__(self, ctx):
         def load(name, *signature):
-            return GLAPI(*signature)(moderngl.get_proc_address(name))
+            return GLAPI(*signature)(ctx.loader.load_opengl_function(name))
 
         u32, i32, ptr = ctypes.c_uint32, ctypes.c_int32, ctypes.c_void_p
         self.ctx = ctx

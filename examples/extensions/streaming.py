@@ -11,7 +11,7 @@ GLAPI = ctypes.WINFUNCTYPE if sys.platform == 'win32' else ctypes.CFUNCTYPE
 class Streaming:
     def __init__(self, ctx):
         def load(name, *signature):
-            return GLAPI(*signature)(moderngl.get_proc_address(name))
+            return GLAPI(*signature)(ctx.loader.load_opengl_function(name))
 
         u32, i32, ptr, size = ctypes.c_uint32, ctypes.c_int32, ctypes.c_void_p, ctypes.c_ssize_t
         self.ctx = ctx

@@ -151,14 +151,13 @@ typedef struct ModuleState {
     PyTypeObject * Resources_type;
     PyTypeObject * Pipeline_type;
     PyTypeObject * ComputeShader_type;
-    PyTypeObject * HeadlessContext_type;
+    PyTypeObject * Loader_type;
 } ModuleState;
 
-typedef struct HeadlessContext {
+typedef struct Loader {
     PyObject_HEAD
-    ModuleState * module_state;
-    void * handles[4];
-} HeadlessContext;
+    ContextHandles handles;
+} Loader;
 
 typedef struct Buffer {
     PyObject_HEAD
@@ -375,6 +374,7 @@ struct Context {
     Program * bound_program;
     Framebuffer * bound_framebuffer;
     VertexArray * bound_vertex_array;
+    PyObject * loader;
 };
 
 static THREAD_LOCAL Context * thread_context;
@@ -667,8 +667,49 @@ static const ImageFormat image_formats[] = {
 };
 
 static PyObject * release_object(Context * self, PyObject * arg);
-static PyObject * release_context(Context * self);
 static PyObject * Context_get_screen(Context * self, void * closure);
+
+static PyObject * create_loader(ModuleState * module_state, int headless) {
+    ContextHandles handles = {0};
+
+    PyMutex_Lock(&gl_mutex);
+    int ok = headless ? context_create(&handles) : default_loader_init() && context_capture(&handles);
+    PyMutex_Unlock(&gl_mutex);
+
+    if (!ok) {
+        return NULL;
+    }
+
+    Loader * res = PyObject_New(Loader, module_state->Loader_type);
+    if (!res) {
+        if (headless) {
+            context_destroy(&handles);
+        }
+        return NULL;
+    }
+    res->handles = handles;
+    return (PyObject *)res;
+}
+
+static int init_gl(ModuleState * module_state, PyObject * loader) {
+    int is_default = loader == Py_None || Py_TYPE(loader) == module_state->Loader_type;
+    if (loader == Py_None) {
+        loader = create_loader(module_state, 0);
+        if (!loader) {
+            return 0;
+        }
+    } else {
+        Py_INCREF(loader);
+    }
+    PyMutex_Lock(&gl_mutex);
+    int ok = load_gl(loader, is_default);
+    PyMutex_Unlock(&gl_mutex);
+    if (ok && thread_context && thread_context->module_state == module_state) {
+        Py_SETREF(thread_context->loader, Py_NewRef(loader));
+    }
+    Py_DECREF(loader);
+    return ok;
+}
 
 static PyObject * meth_init(PyObject * self, PyObject * args, PyObject * kwargs) {
     static char * keywords[] = {"loader", NULL};
@@ -679,11 +720,7 @@ static PyObject * meth_init(PyObject * self, PyObject * args, PyObject * kwargs)
         return NULL;
     }
 
-    PyMutex_Lock(&gl_mutex);
-    int ok = load_gl(loader);
-    PyMutex_Unlock(&gl_mutex);
-
-    if (!ok) {
+    if (!init_gl((ModuleState *)PyModule_GetState(self), loader)) {
         return NULL;
     }
 
@@ -3060,7 +3097,7 @@ static int Pipeline_set_scissor(Pipeline * self, PyObject * value, void * closur
     return 0;
 }
 
-static PyObject * HeadlessContext_meth_load_opengl_function(HeadlessContext * self, PyObject * arg) {
+static PyObject * Loader_meth_load_opengl_function(Loader * self, PyObject * arg) {
     const char * name = PyUnicode_AsUTF8(arg);
     if (!name) {
         return NULL;
@@ -3068,16 +3105,41 @@ static PyObject * HeadlessContext_meth_load_opengl_function(HeadlessContext * se
     return PyLong_FromVoidPtr(default_loader_load(name));
 }
 
-static PyObject * HeadlessContext_meth_release(HeadlessContext * self, PyObject * args) {
-    if (!self->handles[0]) {
+static PyObject * Loader_meth_release(Loader * self, PyObject * args) {
+    if (!self->handles.owned) {
         Py_RETURN_NONE;
     }
-    if (thread_context && thread_context->module_state == self->module_state) {
-        Py_DECREF(release_context(thread_context));
+    if (gl_loader == (PyObject *)self) {
+        gl_loaded = 0;
+        Py_CLEAR(gl_loader);
     }
-    headless_release(self->handles);
-    memset(self->handles, 0, sizeof(self->handles));
+    context_destroy(&self->handles);
+    memset(&self->handles, 0, sizeof(self->handles));
     Py_RETURN_NONE;
+}
+
+static PyObject * loader_make_current(Loader * self, int current) {
+    if (!self->handles.context) {
+        PyErr_Format(PyExc_RuntimeError, "the loader has no OpenGL context");
+        return NULL;
+    }
+    if (!context_make_current(&self->handles, current)) {
+        PyErr_Format(PyExc_RuntimeError, current ? "cannot make the OpenGL context current" : "cannot clear the current OpenGL context");
+        return NULL;
+    }
+    Py_RETURN_NONE;
+}
+
+static PyObject * Loader_meth_make_current(Loader * self, PyObject * args) {
+    return loader_make_current(self, 1);
+}
+
+static PyObject * Loader_meth_clear_current(Loader * self, PyObject * args) {
+    return loader_make_current(self, 0);
+}
+
+static PyObject * Loader_meth_is_current(Loader * self, PyObject * args) {
+    return PyBool_FromLong(self->handles.context && context_is_current(&self->handles));
 }
 
 static Buffer * Context_meth_buffer(Context * self, PyObject * args, PyObject * kwargs) {
@@ -6317,11 +6379,7 @@ static Context * create_context(PyObject * self) {
     ModuleState * module_state = (ModuleState *)PyModule_GetState(self);
     Context * res = NULL;
 
-    PyMutex_Lock(&gl_mutex);
-    int ok = gl_loaded || load_gl(Py_None);
-    PyMutex_Unlock(&gl_mutex);
-
-    if (!ok) {
+    if (!gl_loaded && !init_gl(module_state, Py_None)) {
         return NULL;
     }
 
@@ -6342,6 +6400,7 @@ static Context * create_context(PyObject * self) {
         res->shader_cache = PyDict_New();
         res->empty_vertex_array = NULL;
         res->screen = NULL;
+        res->loader = Py_NewRef(gl_loader);
         glEnable(GL_PRIMITIVE_RESTART);
         glPrimitiveRestartIndex(0xFFFFFFFF);
         glEnable(GL_PROGRAM_POINT_SIZE);
@@ -6537,25 +6596,16 @@ static PyObject * meth_create_context(PyObject * self, PyObject * args) {
     return (PyObject *)create_context(self);
 }
 
-static PyObject * meth_headless_context(PyObject * self, PyObject * args) {
-    ModuleState * module_state = (ModuleState *)PyModule_GetState(self);
-    void * handles[4] = {0};
+static PyObject * meth_loader(PyObject * self, PyObject * args, PyObject * kwargs) {
+    static char * keywords[] = {"headless", NULL};
 
-    PyMutex_Lock(&gl_mutex);
-    int ok = headless_create(handles);
-    PyMutex_Unlock(&gl_mutex);
+    int headless = 0;
 
-    if (!ok) {
+    if (!PyArg_ParseTupleAndKeywords(args, kwargs, "|p", keywords, &headless)) {
         return NULL;
     }
 
-    HeadlessContext * res = PyObject_New(HeadlessContext, module_state->HeadlessContext_type);
-    if (!res) {
-        return NULL;
-    }
-    res->module_state = module_state;
-    memcpy(res->handles, handles, sizeof(handles));
-    return (PyObject *)res;
+    return create_loader((ModuleState *)PyModule_GetState(self), headless);
 }
 
 typedef struct vec3 {
@@ -7297,11 +7347,12 @@ static void Context_dealloc(Context * self) {
     Py_DECREF(self->shader_cache);
     Py_XDECREF(self->empty_vertex_array);
     Py_XDECREF(self->screen);
+    Py_XDECREF(self->loader);
     PyObject_Del(self);
     Py_DECREF(type);
 }
 
-static void HeadlessContext_dealloc(HeadlessContext * self) {
+static void Loader_dealloc(Loader * self) {
     PyTypeObject * type = Py_TYPE(self);
     PyObject_Del(self);
     Py_DECREF(type);
@@ -7320,9 +7371,12 @@ static PyObject * get_released(TrackedObject * self, void * closure) {
     return PyBool_FromLong(!self->gc_prev && !owned_by_context);
 }
 
-static PyMethodDef HeadlessContext_methods[] = {
-    {"load_opengl_function", (PyCFunction)HeadlessContext_meth_load_opengl_function, METH_O, NULL},
-    {"release", (PyCFunction)HeadlessContext_meth_release, METH_NOARGS, NULL},
+static PyMethodDef Loader_methods[] = {
+    {"load_opengl_function", (PyCFunction)Loader_meth_load_opengl_function, METH_O, NULL},
+    {"release", (PyCFunction)Loader_meth_release, METH_NOARGS, NULL},
+    {"make_current", (PyCFunction)Loader_meth_make_current, METH_NOARGS, NULL},
+    {"clear_current", (PyCFunction)Loader_meth_clear_current, METH_NOARGS, NULL},
+    {"is_current", (PyCFunction)Loader_meth_is_current, METH_NOARGS, NULL},
     {0},
 };
 
@@ -7526,6 +7580,7 @@ static PyMemberDef Context_members[] = {
     {"shaders", Py_T_OBJECT_EX, offsetof(Context, shaders), Py_READONLY, NULL},
     {"info", Py_T_OBJECT_EX, offsetof(Context, info), Py_READONLY, NULL},
     {"empty_vertex_array", Py_T_OBJECT_EX, offsetof(Context, empty_vertex_array), Py_READONLY, NULL},
+    {"loader", Py_T_OBJECT_EX, offsetof(Context, loader), Py_READONLY, NULL},
     {0},
 };
 
@@ -7542,9 +7597,9 @@ static PyGetSetDef Context_getset[] = {
     {0},
 };
 
-static PyType_Slot HeadlessContext_slots[] = {
-    {Py_tp_methods, HeadlessContext_methods},
-    {Py_tp_dealloc, (void *)HeadlessContext_dealloc},
+static PyType_Slot Loader_slots[] = {
+    {Py_tp_methods, Loader_methods},
+    {Py_tp_dealloc, (void *)Loader_dealloc},
     {0},
 };
 
@@ -7648,7 +7703,7 @@ static PyType_Slot Context_slots[] = {
 #define TYPE_FLAGS (Py_TPFLAGS_DEFAULT | Py_TPFLAGS_DISALLOW_INSTANTIATION)
 #define TYPE_SPEC(name) {"moderngl." #name, sizeof(name), 0, TYPE_FLAGS, name##_slots}
 
-static PyType_Spec HeadlessContext_spec = TYPE_SPEC(HeadlessContext);
+static PyType_Spec Loader_spec = TYPE_SPEC(Loader);
 static PyType_Spec Buffer_spec = TYPE_SPEC(Buffer);
 static PyType_Spec Texture_spec = TYPE_SPEC(Texture);
 static PyType_Spec Sampler_spec = TYPE_SPEC(Sampler);
@@ -7706,7 +7761,7 @@ static int module_exec(PyObject * self) {
     if (!(state->ComputeShader_type = add_type(self, &ComputeShader_spec))) {
         return -1;
     }
-    if (!(state->HeadlessContext_type = add_type(self, &HeadlessContext_spec))) {
+    if (!(state->Loader_type = add_type(self, &Loader_spec))) {
         return -1;
     }
     if (PyModule_AddStringConstant(self, "__version__", "6.0.1b4")) {
@@ -7738,7 +7793,7 @@ static PyMethodDef module_methods[] = {
     {"get_proc_address", (PyCFunction)meth_get_proc_address, METH_O, NULL},
     {"create_context", (PyCFunction)meth_create_context, METH_NOARGS, NULL},
     {"get_context", (PyCFunction)meth_get_context, METH_NOARGS, NULL},
-    {"headless_context", (PyCFunction)meth_headless_context, METH_NOARGS, NULL},
+    {"loader", (PyCFunction)meth_loader, METH_VARARGS | METH_KEYWORDS, NULL},
     {"camera", (PyCFunction)meth_camera, METH_VARARGS | METH_KEYWORDS, NULL},
     {"compress", (PyCFunction)meth_compress, METH_VARARGS | METH_KEYWORDS, NULL},
     {"downscale", (PyCFunction)meth_downscale, METH_VARARGS | METH_KEYWORDS, NULL},
@@ -7757,7 +7812,7 @@ static int module_traverse(PyObject * self, visitproc visit, void * arg) {
     Py_VISIT(state->Resources_type);
     Py_VISIT(state->Pipeline_type);
     Py_VISIT(state->ComputeShader_type);
-    Py_VISIT(state->HeadlessContext_type);
+    Py_VISIT(state->Loader_type);
     return 0;
 }
 
@@ -7776,7 +7831,7 @@ static int module_clear(PyObject * self) {
     Py_CLEAR(state->Resources_type);
     Py_CLEAR(state->Pipeline_type);
     Py_CLEAR(state->ComputeShader_type);
-    Py_CLEAR(state->HeadlessContext_type);
+    Py_CLEAR(state->Loader_type);
     return 0;
 }
 

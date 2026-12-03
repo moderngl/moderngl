@@ -12,7 +12,7 @@ It keeps the OpenGL model, removes the boilerplate, and checks what can be check
 - Written with WebGL2 compatibility in mind, see :ref:`requirements <requirements>`
 - No dependencies, no OpenGL headers or libraries needed to build
 - The window comes from your own library of choice (pygame-ce, pyglet, glfw, ...)
-- Headless rendering with ``moderngl.headless_context()``, no extra package, no display server, see :ref:`headless`
+- Headless rendering with ``moderngl.loader(headless=True)``, no extra package, no display server, see :ref:`headless`
 - Compute shaders, storage buffers, storage images and indirect drawing on OpenGL 4.3, see :ref:`requirements <requirements>`
 - Newer OpenGL features (mesh shaders, GPU draw counts, queries) through small extension modules
 - Porting from ModernGL 5? See :ref:`porting`.
@@ -136,14 +136,16 @@ OpenGL functions are loaded per thread, when the first context of the thread is 
 any object with a ``load_opengl_function(name) -> int`` method, for example a glcontext backend.
 A loader can also return its own functions to hook or fake any OpenGL call.
 
-Without a window, ``moderngl.headless_context()`` makes a hidden OpenGL 3.3 core or newer context current on the calling thread, see :ref:`headless`.
+Without a window, ``moderngl.loader(headless=True)`` makes a hidden OpenGL 3.3 core or newer context current on the calling thread and returns its loader, see :ref:`headless`.
 
 .. code::
 
-    headless = moderngl.headless_context()  # EGL on Linux, WGL on Windows, CGL on macOS
+    loader = moderngl.loader(headless=True)  # EGL on Linux, WGL on Windows, CGL on macOS
+    moderngl.init(loader)
     ctx = moderngl.get_context()
     ...
-    headless.release()
+    ctx.release('context')
+    loader.release()
 
 ``ctx.info`` holds the backend (``'gl'`` or ``'webgl'``), vendor, renderer, version, the limits in use, ``max_anisotropy`` and the optional features: ``compute`` (compute shaders, storage images and memory barriers), ``storage_buffers``, ``draw_indirect`` and ``compression``, the compressed texture families ``bc``, ``rgtc``, ``bptc``, ``etc2`` and ``astc``.
 Include it when reporting bugs.
@@ -154,7 +156,7 @@ Headless
 ~~~~~~~~
 
 moderngl renders without a window, a display server, Xvfb or any extra Python package.
-``moderngl.headless_context()`` uses EGL on Linux, WGL on Windows and CGL on macOS.
+``moderngl.loader(headless=True)`` uses EGL on Linux, WGL on Windows and CGL on macOS.
 On Linux it uses Mesa's surfaceless EGL platform, so it works in containers, CI, SSH sessions and sandboxes.
 
 Linux needs the EGL library and the Mesa drivers:
@@ -175,7 +177,8 @@ A complete script, it renders a triangle into a texture and saves it as a png wi
     import moderngl
     from PIL import Image
 
-    headless = moderngl.headless_context()
+    loader = moderngl.loader(headless=True)
+    moderngl.init(loader)
     ctx = moderngl.get_context()
     print(ctx.info['renderer'], ctx.info['version'])
 
@@ -220,7 +223,8 @@ A complete script, it renders a triangle into a texture and saves it as a png wi
     pipeline.run()
 
     Image.frombytes('RGBA', image.size, image.read()).transpose(Image.FLIP_TOP_BOTTOM).save('output.png')
-    headless.release()
+    ctx.release('context')
+    loader.release()
 
 Rows are read bottom to top, ``transpose(Image.FLIP_TOP_BOTTOM)`` makes the image upright.
 
@@ -710,10 +714,10 @@ An extension takes moderngl objects by their ``glo`` and sizes, and makes its ow
 
 .. code::
 
-    address = moderngl.get_proc_address('glDrawMeshTasksNV')
+    address = ctx.loader.load_opengl_function('glDrawMeshTasksNV')
     source = ctx.source('particles.mesh')
 
-``moderngl.get_proc_address()`` goes through the same loader as moderngl, a custom loader passed to ``moderngl.init()`` applies to modules too.
+``ctx.loader`` is the loader moderngl was loaded with, a custom loader passed to ``moderngl.init()`` applies to modules too.
 ``ctx.source()`` returns a shader from ``ctx.shaders`` with its includes expanded.
 
 moderngl assumes the following between its calls, a module must restore what it changes from this list:
@@ -765,7 +769,8 @@ Module
 .. py:function:: init(loader=None)
 
     Load the OpenGL functions for the calling thread.
-    Without a loader the platform default is used: EGL or GLX on Linux, WGL on Windows, CGL on macOS.
+    Without a loader ``moderngl.loader()`` is used: EGL or GLX on Linux, WGL on Windows, CGL on macOS.
+    The loader is kept, the context exposes it as ``ctx.loader``.
     Any missing function fails the call and nothing is loaded.
 
 .. py:function:: get_proc_address(name) -> int
@@ -780,21 +785,45 @@ Module
 
     Return the existing context or create it.
 
-.. py:function:: headless_context() -> HeadlessContext
+.. py:function:: loader(headless=False) -> Loader
 
-    Create a hidden OpenGL 3.3 core context and make it current on the calling thread:
-    EGL on Linux, WGL on Windows, CGL on macOS. Not available in the browser.
+    The platform loader: EGL or GLX on Linux, WGL on Windows, CGL on macOS. Pass it to ``moderngl.init()``.
+    Without ``headless`` it takes the OpenGL context current on the calling thread, made by a window library, and keeps it.
+    With ``headless=True`` it creates a hidden OpenGL 3.3 core context, makes it current and owns it.
+    Headless is not available in the browser.
 
-.. py:class:: HeadlessContext
+    Every loader remembers its context, so contexts can be switched without the window library:
 
-.. py:method:: HeadlessContext.load_opengl_function(name) -> int
+    .. code::
 
-    The address of an OpenGL function, so the object can be passed to ``moderngl.init()``.
+        window = moderngl.loader()                  # the context pygame made
+        offscreen = moderngl.loader(headless=True)  # now current
+        window.make_current()
+        offscreen.make_current()
 
-.. py:method:: HeadlessContext.release()
+.. py:class:: Loader
 
-    Release the moderngl context if there is one, then destroy the OpenGL context.
-    The next ``moderngl.get_context()`` creates a new moderngl context. Calling it again does nothing.
+.. py:method:: Loader.load_opengl_function(name) -> int
+
+    The address of an OpenGL function, 0 when missing.
+
+.. py:method:: Loader.make_current()
+
+    Make the loader's context current on the calling thread, replacing whatever is current.
+
+.. py:method:: Loader.clear_current()
+
+    Make no context current on the calling thread, whichever context that is.
+
+.. py:method:: Loader.is_current() -> bool
+
+    Whether the loader's context is current on the calling thread.
+
+.. py:method:: Loader.release()
+
+    For a headless loader: unload OpenGL if this loader is active, then destroy the hidden context.
+    Release the moderngl context first with ``ctx.release('context')``, it is not touched.
+    Does nothing for other loaders, the window library owns their context, and when called again.
 
 .. py:function:: camera(eye, target=(0, 0, 0), up=(0, 0, 1), fov=60.0, aspect=1.0, near=0.1, far=1000.0, size=1.0, clip=False) -> bytes
 
@@ -987,6 +1016,12 @@ Context
     :type: VertexArray
 
     A vertex array without attributes, for shaders building vertices from ``gl_VertexID``. Pass the vertex count explicitly.
+
+.. py:attribute:: Context.loader
+    :type: Loader
+
+    The loader OpenGL was loaded with, the one passed to ``moderngl.init()`` or ``moderngl.loader()`` by default.
+    Load extension functions with ``ctx.loader.load_opengl_function(name)``.
 
 .. py:attribute:: Context.bound_program
     :type: Program | None
