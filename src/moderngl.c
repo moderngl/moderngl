@@ -770,7 +770,9 @@ static const ImageFormat * get_image_format(const char * name) {
 }
 
 static int64_t compressed_bytes(const ImageFormat * fmt, int32_t width, int32_t height) {
-    return (int64_t)((width + fmt->block - 1) / fmt->block) * ((height + fmt->block - 1) / fmt->block) * fmt->block_bytes;
+    int64_t blocks_x = (width + fmt->block - 1) / fmt->block;
+    int64_t blocks_y = (height + fmt->block - 1) / fmt->block;
+    return blocks_x * blocks_y * fmt->block_bytes;
 }
 
 static int compressed_supported(Context * ctx, const ImageFormat * fmt) {
@@ -2350,7 +2352,9 @@ static int parse_storage_image(Context * ctx, PyObject * obj, StorageImageSlot *
         PyErr_Format(PyExc_ValueError, "storage images cannot be compressed");
         return 0;
     }
-    if ((layer != Py_None && res->layer < 0) || res->layer >= res->texture->layer_count || res->level < 0 || res->level >= res->texture->level_count) {
+    int invalid_layer = (layer != Py_None && res->layer < 0) || res->layer >= res->texture->layer_count;
+    int invalid_level = res->level < 0 || res->level >= res->texture->level_count;
+    if (invalid_layer || invalid_level) {
         PyErr_Format(PyExc_ValueError, "invalid layer or level");
         return 0;
     }
