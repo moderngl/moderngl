@@ -1422,10 +1422,11 @@ def test_frame(ctx):
     fbo.use()
     program.use()
     ctx.depth_test = True
+    ctx.depth_write = False
     ctx.end_frame()
     assert ctx.bound_program is None
     assert ctx.bound_framebuffer is None
-    assert ctx.depth_test is False
+    assert (ctx.depth_test, ctx.depth_write) == (False, True)
     ctx.start_frame(reset=False, clear=False)
     ctx.end_frame(clean=False, flush=False)
 
@@ -1662,6 +1663,7 @@ headless = moderngl.loader(headless=True)
 moderngl.init(headless)
 assert headless.is_current()
 first = render()
+first.release('context')
 first.release('context')
 second = render()
 assert second is not first and second.loader is not headless and second.loader.is_current()

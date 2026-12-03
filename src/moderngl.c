@@ -5623,9 +5623,13 @@ static void end_frame(Context * self, int clean, int flush) {
         glActiveTexture(GL_TEXTURE0);
 
         self->depth_test = 0;
+        self->depth_write = 1;
         self->cull_face = 0;
+        self->stencil_write_mask = 0xFF;
         glDisable(GL_CULL_FACE);
         glDisable(GL_DEPTH_TEST);
+        glDepthMask(GL_TRUE);
+        glStencilMask(0xFF);
         glDisable(GL_STENCIL_TEST);
         glDisable(GL_BLEND);
 
@@ -5831,6 +5835,9 @@ static PyObject * Context_meth_gc(Context * self, PyObject * args) {
 }
 
 static PyObject * release_context(Context * self) {
+    if (!self->empty_vertex_array->vertex_array) {
+        Py_RETURN_NONE;
+    }
     PyObject * all = PyUnicode_FromString("all");
     Py_DECREF(release_object(self, all));
     Py_DECREF(all);
