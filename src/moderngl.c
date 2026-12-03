@@ -1845,6 +1845,7 @@ static PyObject * read_buffer(Buffer * self, PyObject * size_arg, int32_t offset
     }
 
     PyObject * data = PyBytes_FromStringAndSize(NULL, size);
+    memset(PyBytes_AsString(data), 0, (size_t)size);
     glBindBuffer(GL_COPY_READ_BUFFER, self->buffer);
     glGetBufferSubData(GL_COPY_READ_BUFFER, (intptr_t)offset, (intptr_t)size, PyBytes_AsString(data));
     glBindBuffer(GL_COPY_READ_BUFFER, 0);
@@ -2136,6 +2137,7 @@ static PyObject * read_texture(
         }
         return NULL;
     }
+    memset(PyBytes_AsString(data), 0, (size_t)size);
     glBindFramebuffer(GL_READ_FRAMEBUFFER, framebuffer);
     glReadPixels(
         region.x, region.y, region.width, region.height, self->fmt->format, self->fmt->type, PyBytes_AsString(data)
