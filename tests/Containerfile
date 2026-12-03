@@ -1,7 +1,7 @@
 FROM docker.io/library/python:3.14
 
 RUN apt-get update && apt-get install -y --no-install-recommends libegl1 libgl1 libgl1-mesa-dri && rm -rf /var/lib/apt/lists/*
-RUN pip install --no-cache-dir setuptools pytest gcovr
+RUN pip install --no-cache-dir setuptools pytest numpy gcovr
 
 WORKDIR /app
 COPY . .
