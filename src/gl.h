@@ -699,6 +699,19 @@ static void context_destroy(ContextHandles * h) {
 
 #endif
 
+static void * load_gl_function(PyObject * load_function, const char * name) {
+    if (!load_function) {
+        return default_loader_load(name);
+    }
+    PyObject * res = PyObject_CallFunction(load_function, "s", name);
+    if (res && !PyLong_Check(res)) {
+        PyErr_Format(PyExc_TypeError, "load_opengl_function must return an int");
+    }
+    void * ptr = res && PyLong_Check(res) ? PyLong_AsVoidPtr(res) : NULL;
+    Py_XDECREF(res);
+    return ptr;
+}
+
 static int load_gl(PyObject * loader, int is_default) {
     const GLFunction gl_functions[] = {
         {"glActiveTexture", (void **)&glActiveTexture},
@@ -825,49 +838,6 @@ static int load_gl(PyObject * loader, int is_default) {
         {NULL},
     };
 
-    PyObject * load_function = NULL;
-
-    if (!is_default) {
-        load_function = PyObject_GetAttrString(loader, "load_opengl_function");
-        if (!load_function) {
-            PyErr_Clear();
-            PyErr_Format(PyExc_ValueError, "the loader must have a load_opengl_function(name) method");
-            return 0;
-        }
-    }
-
-    void * functions[sizeof(gl_functions) / sizeof(GLFunction)] = {0};
-    PyObject * missing = PyList_New(0);
-
-    for (int32_t i = 0; gl_functions[i].name; ++i) {
-        const char * name = gl_functions[i].name;
-        if (!load_function) {
-            functions[i] = default_loader_load(name);
-        } else {
-            PyObject * res = PyObject_CallFunction(load_function, "s", name);
-            if (!res) {
-                Py_DECREF(load_function);
-                Py_DECREF(missing);
-                return 0;
-            }
-            int valid = PyLong_Check(res);
-            functions[i] = valid ? PyLong_AsVoidPtr(res) : NULL;
-            Py_DECREF(res);
-            if (!valid || PyErr_Occurred()) {
-                PyErr_Clear();
-                PyErr_Format(PyExc_TypeError, "load_opengl_function must return an int");
-                Py_DECREF(load_function);
-                Py_DECREF(missing);
-                return 0;
-            }
-        }
-        if (!functions[i]) {
-            PyObject * item = PyUnicode_FromString(name);
-            PyList_Append(missing, item);
-            Py_DECREF(item);
-        }
-    }
-
     const GLFunction optional_functions[] = {
         {"glDispatchCompute", (void **)&glDispatchCompute},
         {"glMemoryBarrier", (void **)&glMemoryBarrier},
@@ -885,33 +855,54 @@ static int load_gl(PyObject * loader, int is_default) {
         {NULL},
     };
 
-    void * optional[sizeof(optional_functions) / sizeof(GLFunction)] = {0};
+    if (!loader) {
+        for (int32_t i = 0; gl_functions[i].name; ++i) {
+            *gl_functions[i].ptr = (void *)gl_trap;
+        }
+        for (int32_t i = 0; optional_functions[i].name; ++i) {
+            *optional_functions[i].ptr = (void *)gl_trap;
+        }
+        Py_CLEAR(gl_loader);
+        gl_loaded = 0;
+        return 1;
+    }
 
-    for (int32_t i = 0; optional_functions[i].name; ++i) {
-        const char * name = optional_functions[i].name;
+    PyObject * load_function = NULL;
+
+    if (!is_default) {
+        load_function = PyObject_GetAttrString(loader, "load_opengl_function");
         if (!load_function) {
-            optional[i] = default_loader_load(name);
-            continue;
-        }
-        PyObject * res = PyObject_CallFunction(load_function, "s", name);
-        if (!res) {
-            Py_DECREF(load_function);
-            Py_DECREF(missing);
-            return 0;
-        }
-        int valid = PyLong_Check(res);
-        optional[i] = valid ? PyLong_AsVoidPtr(res) : NULL;
-        Py_DECREF(res);
-        if (!valid || PyErr_Occurred()) {
             PyErr_Clear();
-            PyErr_Format(PyExc_TypeError, "load_opengl_function must return an int");
-            Py_DECREF(load_function);
-            Py_DECREF(missing);
+            PyErr_Format(PyExc_ValueError, "the loader must have a load_opengl_function(name) method");
             return 0;
         }
     }
 
+    void * functions[sizeof(gl_functions) / sizeof(GLFunction)] = {0};
+    void * optional[sizeof(optional_functions) / sizeof(GLFunction)] = {0};
+
+    for (int32_t i = 0; gl_functions[i].name && !PyErr_Occurred(); ++i) {
+        functions[i] = load_gl_function(load_function, gl_functions[i].name);
+    }
+
+    for (int32_t i = 0; optional_functions[i].name && !PyErr_Occurred(); ++i) {
+        optional[i] = load_gl_function(load_function, optional_functions[i].name);
+    }
+
     Py_XDECREF(load_function);
+
+    if (PyErr_Occurred()) {
+        return 0;
+    }
+
+    PyObject * missing = PyList_New(0);
+    for (int32_t i = 0; gl_functions[i].name; ++i) {
+        if (!functions[i]) {
+            PyObject * item = PyUnicode_FromString(gl_functions[i].name);
+            PyList_Append(missing, item);
+            Py_DECREF(item);
+        }
+    }
 
     if (PyList_Size(missing)) {
         PyErr_Format(PyExc_RuntimeError, "cannot load OpenGL functions %R", missing);
@@ -932,20 +923,6 @@ static int load_gl(PyObject * loader, int is_default) {
     Py_XSETREF(gl_loader, Py_NewRef(loader));
     gl_loaded = 1;
     return 1;
-}
-
-static PyObject * meth_get_proc_address(PyObject * self, PyObject * arg) {
-    const char * name = PyUnicode_AsUTF8(arg);
-    if (!name) {
-        return NULL;
-    }
-
-    if (!gl_loaded) {
-        PyErr_Format(PyExc_RuntimeError, "OpenGL is not loaded, call moderngl.init() or create the context first");
-        return NULL;
-    }
-
-    return PyObject_CallMethod(gl_loader, "load_opengl_function", "s", name);
 }
 
 #else
@@ -1096,13 +1073,9 @@ static void (* glMultiDrawElementsIndirect)(uint32_t mode, uint32_t type, const 
 static void (* glBindImageTexture)(uint32_t unit, uint32_t texture, int32_t level, uint8_t layered, int32_t layer, uint32_t access, uint32_t format) = NULL;
 
 static int load_gl(PyObject * loader, int is_default) {
-    Py_XSETREF(gl_loader, Py_NewRef(loader));
-    gl_loaded = 1;
+    Py_XSETREF(gl_loader, Py_XNewRef(loader));
+    gl_loaded = loader != NULL;
     return 1;
-}
-
-static PyObject * meth_get_proc_address(PyObject * self, PyObject * arg) {
-    return PyLong_FromLong(0);
 }
 
 static int default_loader_init(void) {

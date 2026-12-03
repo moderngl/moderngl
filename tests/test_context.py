@@ -1397,7 +1397,6 @@ def test_init(ctx, headless):
     ctx.end_frame()
     ctx.end_frame()
     assert loader.flushes == 2
-    assert moderngl.get_proc_address('glFlush') == loader.load_opengl_function('glFlush')
     moderngl.init()
     assert isinstance(ctx.loader, moderngl.Loader) and ctx.loader is not headless
     ctx.end_frame()
@@ -1665,7 +1664,7 @@ assert headless.is_current()
 first = render()
 first.release('context')
 second = render()
-assert second is not first
+assert second is not first and second.loader is not headless and second.loader.is_current()
 second.release('context')
 headless.release()
 assert not headless.is_current()

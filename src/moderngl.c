@@ -3109,10 +3109,6 @@ static PyObject * Loader_meth_release(Loader * self, PyObject * args) {
     if (!self->handles.owned) {
         Py_RETURN_NONE;
     }
-    if (gl_loader == (PyObject *)self) {
-        gl_loaded = 0;
-        Py_CLEAR(gl_loader);
-    }
     context_destroy(&self->handles);
     memset(&self->handles, 0, sizeof(self->handles));
     Py_RETURN_NONE;
@@ -5846,6 +5842,7 @@ static PyObject * release_context(Context * self) {
     Py_CLEAR(self->screen);
     if (thread_context == self) {
         Py_CLEAR(thread_context);
+        load_gl(NULL, 0);
     }
     Py_RETURN_NONE;
 }
@@ -7790,7 +7787,6 @@ static PyModuleDef_Slot module_slots[] = {
 
 static PyMethodDef module_methods[] = {
     {"init", (PyCFunction)meth_init, METH_VARARGS | METH_KEYWORDS, NULL},
-    {"get_proc_address", (PyCFunction)meth_get_proc_address, METH_O, NULL},
     {"create_context", (PyCFunction)meth_create_context, METH_NOARGS, NULL},
     {"get_context", (PyCFunction)meth_get_context, METH_NOARGS, NULL},
     {"loader", (PyCFunction)meth_loader, METH_VARARGS | METH_KEYWORDS, NULL},

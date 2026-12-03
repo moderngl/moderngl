@@ -773,10 +773,6 @@ Module
     The loader is kept, the context exposes it as ``ctx.loader``.
     Any missing function fails the call and nothing is loaded.
 
-.. py:function:: get_proc_address(name) -> int
-
-    The address of an OpenGL function from the active loader, for modules. OpenGL must be loaded.
-
 .. py:function:: create_context() -> Context
 
     Deprecated, use ``get_context()``. Creates the context, fails if one already exists. Emits a ``DeprecationWarning``.
@@ -821,8 +817,8 @@ Module
 
 .. py:method:: Loader.release()
 
-    For a headless loader: unload OpenGL if this loader is active, then destroy the hidden context.
-    Release the moderngl context first with ``ctx.release('context')``, it is not touched.
+    For a headless loader: destroy the hidden context.
+    Release the moderngl context first with ``ctx.release('context')``.
     Does nothing for other loaders, the window library owns their context, and when called again.
 
 .. py:function:: camera(eye, target=(0, 0, 0), up=(0, 0, 1), fov=60.0, aspect=1.0, near=0.1, far=1000.0, size=1.0, clip=False) -> bytes
@@ -977,7 +973,8 @@ Context
     Releasing an object twice does nothing. Using a released object is an error, its ``glo`` is 0.
     A pipeline and its variants share one program, it is deleted when the last of them is released.
     Releasing the program directly deletes it for all of them.
-    ``'context'`` releases everything and the context itself, the next ``moderngl.get_context()`` creates a new one.
+    ``'context'`` releases everything and the context itself and unloads OpenGL, calls after it raise.
+    The next ``moderngl.get_context()`` loads OpenGL from the current context and creates a new one, for example after recreating the window.
     The argument is required, ``None`` is an error.
 
 .. py:method:: Context.source(name) -> str
