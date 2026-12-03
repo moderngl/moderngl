@@ -769,8 +769,8 @@ static const ImageFormat * get_image_format(const char * name) {
     return NULL;
 }
 
-static int32_t compressed_bytes(const ImageFormat * fmt, int32_t width, int32_t height) {
-    return ((width + fmt->block - 1) / fmt->block) * ((height + fmt->block - 1) / fmt->block) * fmt->block_bytes;
+static int64_t compressed_bytes(const ImageFormat * fmt, int32_t width, int32_t height) {
+    return (int64_t)((width + fmt->block - 1) / fmt->block) * ((height + fmt->block - 1) / fmt->block) * fmt->block_bytes;
 }
 
 static int compressed_supported(Context * ctx, const ImageFormat * fmt) {
@@ -1165,7 +1165,7 @@ static int parse_buffer_range(Context * ctx, PyObject * obj, BufferRange * res, 
         PyErr_Format(PyExc_TypeError, "index buffers can only be used as index buffers");
         return 0;
     }
-    if (res->offset < 0 || res->size <= 0 || res->offset + res->size > res->buffer->size) {
+    if (res->offset < 0 || res->size <= 0 || (int64_t)res->offset + res->size > res->buffer->size) {
         PyErr_Format(PyExc_ValueError, "invalid size or offset");
         return 0;
     }
@@ -1264,7 +1264,7 @@ static int parse_region(Texture * texture, int32_t level, PyObject * size_arg, P
         return 0;
     }
 
-    if (region->x + region->width > level_width || region->y + region->height > level_height) {
+    if ((int64_t)region->x + region->width > level_width || (int64_t)region->y + region->height > level_height) {
         PyErr_Format(PyExc_ValueError, "invalid size or offset");
         return 0;
     }
@@ -1272,8 +1272,8 @@ static int parse_region(Texture * texture, int32_t level, PyObject * size_arg, P
     return 1;
 }
 
-static int32_t region_bytes(Texture * texture, Region * region) {
-    return ((region->width * texture->fmt->pixel_size + 3) & ~3) * region->height;
+static int64_t region_bytes(Texture * texture, Region * region) {
+    return (((int64_t)region->width * texture->fmt->pixel_size + 3) & ~3) * region->height;
 }
 
 static Framebuffer * new_framebuffer(
@@ -1826,7 +1826,7 @@ static PyObject * read_buffer(Buffer * self, PyObject * size_arg, int32_t offset
         size = (int32_t)PyLong_AsLong(size_arg);
     }
 
-    if (size < 0 || size + offset > self->size) {
+    if (size < 0 || (int64_t)size + offset > self->size) {
         PyErr_Format(PyExc_ValueError, "invalid size");
         return NULL;
     }
@@ -1864,7 +1864,7 @@ static PyObject * Buffer_meth_write(Buffer * self, PyObject * args, PyObject * k
         return NULL;
     }
 
-    int32_t data_size = (int32_t)view.len;
+    Py_ssize_t data_size = view.len;
 
     if (data_size + offset > self->size) {
         PyBuffer_Release(&view);
@@ -2027,7 +2027,7 @@ static PyObject * Buffer_meth_view(Buffer * self, PyObject * args, PyObject * kw
 
     int32_t size = size_arg != Py_None ? (int32_t)PyLong_AsLong(size_arg) : self->size - offset;
 
-    if (offset < 0 || size <= 0 || offset + size > self->size) {
+    if (offset < 0 || size <= 0 || (int64_t)offset + size > self->size) {
         PyErr_Format(PyExc_ValueError, "invalid size or offset");
         return NULL;
     }
@@ -2066,7 +2066,7 @@ static PyObject * Buffer_meth_use(Buffer * self, PyObject * args, PyObject * kwa
         size = (int32_t)PyLong_AsLong(size_arg);
     }
 
-    if (offset < 0 || size <= 0 || offset + size > self->size) {
+    if (offset < 0 || size <= 0 || (int64_t)offset + size > self->size) {
         PyErr_Format(PyExc_ValueError, "invalid size or offset");
         return NULL;
     }
@@ -2108,7 +2108,7 @@ static PyObject * read_texture(
         return NULL;
     }
 
-    int32_t size = region_bytes(self, &region);
+    int64_t size = region_bytes(self, &region);
 
     int temporary = self->array || self->cubemap || level;
     uint32_t framebuffer = temporary ? face_framebuffer(self, layer, level) : texture_framebuffer(self);
@@ -2116,7 +2116,7 @@ static PyObject * read_texture(
         return NULL;
     }
 
-    PyObject * data = PyBytes_FromStringAndSize(NULL, size);
+    PyObject * data = PyBytes_FromStringAndSize(NULL, (Py_ssize_t)size);
     memset(PyBytes_AsString(data), 0, (size_t)size);
     glBindFramebuffer(GL_READ_FRAMEBUFFER, framebuffer);
     glReadPixels(
@@ -2200,9 +2200,9 @@ static PyObject * Texture_meth_write(Texture * self, PyObject * args, PyObject *
         return NULL;
     }
 
-    int32_t padded_row = (width * self->fmt->pixel_size + 3) & ~3;
-    int32_t stride = self->fmt->block ? compressed_bytes(self->fmt, width, height) : padded_row * height;
-    int32_t expected_size = stride;
+    int64_t padded_row = ((int64_t)width * self->fmt->pixel_size + 3) & ~3;
+    int64_t stride = self->fmt->block ? compressed_bytes(self->fmt, width, height) : padded_row * height;
+    int64_t expected_size = stride;
 
     if (layer_arg == Py_None) {
         expected_size *= self->layer_count;
@@ -2219,12 +2219,12 @@ static PyObject * Texture_meth_write(Texture * self, PyObject * args, PyObject *
         return NULL;
     }
 
-    int32_t data_size = (int32_t)view.len;
+    Py_ssize_t data_size = view.len;
 
     if (data_size != expected_size) {
         PyBuffer_Release(&view);
         Py_DECREF(mem);
-        PyErr_Format(PyExc_ValueError, "invalid data size, expected %d, got %d", expected_size, data_size);
+        PyErr_Format(PyExc_ValueError, "invalid data size, expected %lld, got %zd", (long long)expected_size, data_size);
         return NULL;
     }
 
@@ -2660,7 +2660,7 @@ static PyObject * VertexArray_meth_draw_indirect(VertexArray * self, PyObject * 
     }
 
     int32_t stride = self->indexed ? 20 : 16;
-    if (count < 0 || offset < 0 || offset % 4 || offset + count * stride > buffer->size) {
+    if (count < 0 || offset < 0 || offset % 4 || (int64_t)offset + (int64_t)count * stride > buffer->size) {
         PyErr_Format(PyExc_ValueError, "invalid count or offset, %d commands of %d bytes from offset %d do not fit in %d bytes", count, stride, offset, buffer->size);
         return NULL;
     }
@@ -3187,7 +3187,7 @@ static Buffer * Context_meth_buffer(Context * self, PyObject * args, PyObject * 
         if (PyObject_GetBuffer(data, &view, PyBUF_FULL_RO)) {
             return NULL;
         }
-        size = (int32_t)view.len;
+        size = view.len > INT32_MAX ? 0 : (int32_t)view.len;
         PyBuffer_Release(&view);
     }
 
@@ -3339,7 +3339,7 @@ static Texture * Context_meth_texture(Context * self, PyObject * args, PyObject 
             int32_t w = least_one(width >> level);
             int32_t h = least_one(height >> level);
             if (fmt->block) {
-                int32_t size = compressed_bytes(fmt, w, h);
+                int32_t size = (int32_t)compressed_bytes(fmt, w, h);
                 if (cubemap) {
                     for (int32_t i = 0; i < 6; ++i) {
                         uint32_t face = GL_TEXTURE_CUBE_MAP_POSITIVE_X + i;
@@ -4362,7 +4362,8 @@ static int check_resources(Context * self, Program * program, Resources * merged
     while (PyDict_Next(program->samplers, &pos, &key, &value)) {
         const char * name = PyUnicode_Check(key) ? PyUnicode_AsUTF8(key) : NULL;
         int active = name && glGetUniformLocation(program->program, name) >= 0;
-        if (active && !sampler_units[PyLong_AsLong(value)]) {
+        long index = active ? PyLong_AsLong(value) : 0;
+        if (active && (index < 0 || index >= MAX_SAMPLERS || !sampler_units[index])) {
             PyErr_Format(PyExc_ValueError, "sampler \"%s\" has no resource at unit %d", name, (int32_t)PyLong_AsLong(value));
             return 0;
         }
@@ -4372,7 +4373,8 @@ static int check_resources(Context * self, Program * program, Resources * merged
     while (PyDict_Next(program->uniform_buffers, &pos, &key, &value)) {
         const char * name = PyUnicode_Check(key) ? PyUnicode_AsUTF8(key) : NULL;
         int active = name && glGetUniformBlockIndex(program->program, name) != GL_INVALID_INDEX;
-        if (active && !buffer_bindings[PyLong_AsLong(value)]) {
+        long index = active ? PyLong_AsLong(value) : 0;
+        if (active && (index < 0 || index >= MAX_BUFFERS || !buffer_bindings[index])) {
             PyErr_Format(PyExc_ValueError, "uniform block \"%s\" has no resource at binding %d", name, (int32_t)PyLong_AsLong(value));
             return 0;
         }
@@ -4382,7 +4384,8 @@ static int check_resources(Context * self, Program * program, Resources * merged
     while (self->has_storage_buffers && PyDict_Next(program->storage_buffers, &pos, &key, &value)) {
         const char * name = PyUnicode_Check(key) ? PyUnicode_AsUTF8(key) : NULL;
         int active = name && glGetProgramResourceIndex(program->program, GL_SHADER_STORAGE_BLOCK, name) != GL_INVALID_INDEX;
-        if (active && !storage_bindings[PyLong_AsLong(value)]) {
+        long index = active ? PyLong_AsLong(value) : 0;
+        if (active && (index < 0 || index >= MAX_BUFFERS || !storage_bindings[index])) {
             PyErr_Format(PyExc_ValueError, "storage block \"%s\" has no resource at binding %d", name, (int32_t)PyLong_AsLong(value));
             return 0;
         }
@@ -4392,7 +4395,8 @@ static int check_resources(Context * self, Program * program, Resources * merged
     while (PyDict_Next(program->storage_images, &pos, &key, &value)) {
         const char * name = PyUnicode_Check(key) ? PyUnicode_AsUTF8(key) : NULL;
         int active = name && glGetUniformLocation(program->program, name) >= 0;
-        if (active && !image_units[PyLong_AsLong(value)]) {
+        long index = active ? PyLong_AsLong(value) : 0;
+        if (active && (index < 0 || index >= MAX_BUFFERS || !image_units[index])) {
             PyErr_Format(PyExc_ValueError, "storage image \"%s\" has no resource at unit %d", name, (int32_t)PyLong_AsLong(value));
             return 0;
         }
@@ -5180,7 +5184,7 @@ static PyObject * Context_meth_copy_buffer(Context * self, PyObject * args, PyOb
         size = (int32_t)PyLong_AsLong(size_arg);
     }
 
-    int fits = src_offset + size <= src->size && dst_offset + size <= dst->size;
+    int fits = (int64_t)src_offset + size <= src->size && (int64_t)dst_offset + size <= dst->size;
     if (src_offset < 0 || dst_offset < 0 || size <= 0 || !fits) {
         PyErr_Format(PyExc_ValueError, "invalid size or offset");
         return NULL;
@@ -5391,10 +5395,10 @@ static PyObject * Context_meth_copy_buffer_to_texture(Context * self, PyObject *
         return NULL;
     }
 
-    int32_t size = region_bytes(dst, &region);
+    int64_t size = region_bytes(dst, &region);
 
     if (src_offset < 0 || src_offset + size > src->size) {
-        PyErr_Format(PyExc_ValueError, "invalid src_offset, %d bytes required", size);
+        PyErr_Format(PyExc_ValueError, "invalid src_offset, %lld bytes required", (long long)size);
         return NULL;
     }
 
@@ -5467,10 +5471,10 @@ static PyObject * Context_meth_copy_texture_to_buffer(Context * self, PyObject *
         return NULL;
     }
 
-    int32_t size = region_bytes(src, &region);
+    int64_t size = region_bytes(src, &region);
 
     if (dst_offset < 0 || dst_offset + size > dst->size) {
-        PyErr_Format(PyExc_ValueError, "invalid dst_offset, %d bytes required", size);
+        PyErr_Format(PyExc_ValueError, "invalid dst_offset, %lld bytes required", (long long)size);
         return NULL;
     }
 
