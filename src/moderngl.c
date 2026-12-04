@@ -7796,7 +7796,7 @@ static int module_exec(PyObject * self) {
     if (!(state->Loader_type = add_type(self, &Loader_spec))) {
         return -1;
     }
-    if (PyModule_AddStringConstant(self, "__version__", "6.0.1b4")) {
+    if (PyModule_AddStringConstant(self, "__version__", "6.0.1b5")) {
         return -1;
     }
 
