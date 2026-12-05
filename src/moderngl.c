@@ -1876,6 +1876,9 @@ static PyObject * read_buffer(Buffer * self, PyObject * size_arg, int32_t offset
     }
 
     PyObject * data = PyBytes_FromStringAndSize(NULL, size);
+    if (!data) {
+        return NULL;
+    }
     glBindBuffer(GL_COPY_READ_BUFFER, self->buffer);
     glGetBufferSubData(GL_COPY_READ_BUFFER, (intptr_t)offset, (intptr_t)size, PyBytes_AsString(data));
     return data;
@@ -2162,17 +2165,18 @@ static PyObject * read_texture(
         return NULL;
     }
     char * ptr = PyBytes_AsString(data);
-    glBindFramebuffer(GL_READ_FRAMEBUFFER, framebuffer);
-    glReadPixels(region.x, region.y, region.width, region.height, self->fmt->format, self->fmt->type, ptr);
-    glBindFramebuffer(GL_READ_FRAMEBUFFER, 0);
-
     int64_t row = (int64_t)region.width * self->fmt->pixel_size;
     int64_t stride = (row + 3) & ~3;
     if (stride != row) {
-        for (int32_t y = 0; y < region.height; ++y) {
-            memset(ptr + stride * y + row, 0, (size_t)(stride - row));
+        uint32_t * words = (uint32_t *)ptr;
+        for (int64_t i = stride / 4 - 1; i < size / 4; i += stride / 4) {
+            words[i] = 0;
         }
     }
+
+    glBindFramebuffer(GL_READ_FRAMEBUFFER, framebuffer);
+    glReadPixels(region.x, region.y, region.width, region.height, self->fmt->format, self->fmt->type, ptr);
+    glBindFramebuffer(GL_READ_FRAMEBUFFER, 0);
 
     if (temporary) {
         glDeleteFramebuffers(1, &framebuffer);
@@ -5937,7 +5941,7 @@ static int Context_set_depth_test(Context * self, PyObject * value, void * closu
     if (flag < 0) {
         return -1;
     }
-    self->state.depth_test = (int8_t)flag;
+    self->state.depth_test = flag;
     if (flag) {
         glEnable(GL_DEPTH_TEST);
     } else {
@@ -5955,7 +5959,7 @@ static int Context_set_depth_write(Context * self, PyObject * value, void * clos
     if (flag < 0) {
         return -1;
     }
-    self->state.depth_write = (int8_t)flag;
+    self->state.depth_write = flag;
     glDepthMask(flag ? GL_TRUE : GL_FALSE);
     return 0;
 }
@@ -7173,6 +7177,10 @@ static PyObject * meth_compress(PyObject * self, PyObject * args, PyObject * kwa
     int32_t blocks_x = (width + 3) / 4;
     int32_t blocks_y = (height + 3) / 4;
     PyObject * res = PyBytes_FromStringAndSize(NULL, (Py_ssize_t)blocks_x * blocks_y * fmt->block_bytes);
+    if (!res) {
+        PyBuffer_Release(&view);
+        return NULL;
+    }
     uint8_t * out = (uint8_t *)PyBytes_AsString(res);
 
     for (int32_t by = 0; by < blocks_y; ++by) {
@@ -7256,6 +7264,10 @@ static PyObject * meth_downscale(PyObject * self, PyObject * args, PyObject * kw
     int32_t w = least_one(width / 2);
     int32_t h = least_one(height / 2);
     PyObject * res = PyBytes_FromStringAndSize(NULL, (Py_ssize_t)w * h * 4);
+    if (!res) {
+        PyBuffer_Release(&view);
+        return NULL;
+    }
     uint8_t * out = (uint8_t *)PyBytes_AsString(res);
 
     for (int32_t y = 0; y < h; ++y) {
