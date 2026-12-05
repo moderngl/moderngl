@@ -8,14 +8,16 @@ It keeps the OpenGL model, removes the boilerplate, and checks what can be check
 
     pip install --pre moderngl
 
-- Python 3.11 or newer, the free-threaded build included
+- Python 3.15 down to 3.11, including the free-threaded builds
 - Written with WebGL2 compatibility in mind, see :ref:`requirements <requirements>`
 - No dependencies, no OpenGL headers or libraries needed to build
 - The window comes from your own library of choice (pygame-ce, pyglet, glfw, ...)
-- Headless rendering with ``moderngl.loader(headless=True)``, no extra package, no display server, see :ref:`headless`
-- Compute shaders, storage buffers, storage images and indirect drawing on OpenGL 4.3, see :ref:`requirements <requirements>`
+- :ref:`Headless <headless>` rendering with ``moderngl.loader(headless=True)``, no extra package, no display server
+- Compute shaders, storage buffers, storage images and indirect drawing on OpenGL 4.3
 - Newer OpenGL features (mesh shaders, GPU draw counts, queries) through small extension modules
 - Porting from ModernGL 5? See :ref:`porting`.
+
+`GitHub <https://github.com/moderngl/moderngl>`__ · `Discord <https://discord.gg/UEMtW8D>`__
 
 Examples
 ========
