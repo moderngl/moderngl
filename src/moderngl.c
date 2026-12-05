@@ -1879,7 +1879,6 @@ static PyObject * read_buffer(Buffer * self, PyObject * size_arg, int32_t offset
     memset(PyBytes_AsString(data), 0, (size_t)size);
     glBindBuffer(GL_COPY_READ_BUFFER, self->buffer);
     glGetBufferSubData(GL_COPY_READ_BUFFER, (intptr_t)offset, (intptr_t)size, PyBytes_AsString(data));
-    glBindBuffer(GL_COPY_READ_BUFFER, 0);
     return data;
 }
 
@@ -5214,8 +5213,6 @@ static PyObject * Context_meth_copy_buffer(Context * self, PyObject * args, PyOb
     glCopyBufferSubData(
         GL_COPY_READ_BUFFER, GL_COPY_WRITE_BUFFER, (intptr_t)src_offset, (intptr_t)dst_offset, (intptr_t)size
     );
-    glBindBuffer(GL_COPY_READ_BUFFER, 0);
-    glBindBuffer(GL_COPY_WRITE_BUFFER, 0);
     Py_RETURN_NONE;
 }
 
