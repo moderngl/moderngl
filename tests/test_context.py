@@ -825,6 +825,7 @@ def test_viewport_scissor(ctx):
     pipeline.run()
     assert_pixels(color.read(size=(2, 2)), RED * 4)
     assert_pixels(color.read(size=(2, 2), offset=(2, 2)), bytes(16))
+    fbo.use()
     program.use()
     program['color'] = (0.0, 1.0, 0.0, 1.0)
     ctx.empty_vertex_array.render(vertices=3)

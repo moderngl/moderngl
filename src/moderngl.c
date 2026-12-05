@@ -2808,7 +2808,10 @@ static PyObject * Framebuffer_meth_clear(Framebuffer * self, PyObject * args, Py
         return NULL;
     }
 
-    glBindFramebuffer(GL_DRAW_FRAMEBUFFER, self->framebuffer);
+    int8_t bound = self->ctx->bound_framebuffer == self;
+    if (!bound) {
+        glBindFramebuffer(GL_DRAW_FRAMEBUFFER, self->framebuffer);
+    }
     suspend_scissor(self->ctx);
     if (!depth_write) {
         glDepthMask(GL_TRUE);
@@ -2826,7 +2829,9 @@ static PyObject * Framebuffer_meth_clear(Framebuffer * self, PyObject * args, Py
         glStencilMask(self->ctx->stencil_write_mask);
     }
     resume_scissor(self->ctx);
-    restore_framebuffer(self->ctx);
+    if (!bound) {
+        glBindFramebuffer(GL_DRAW_FRAMEBUFFER, bound_framebuffer_object(self->ctx));
+    }
     Py_RETURN_NONE;
 }
 
@@ -3019,10 +3024,7 @@ static PyObject * Pipeline_meth_use(Pipeline * self, PyObject * args) {
 
 static PyObject * Pipeline_meth_run(Pipeline * self, PyObject * args) {
     bind_pipeline(self);
-    PyObject * res = draw_vertex_array(self->vertex_array, self->mode, self->first, self->vertices, self->instances);
-    apply_viewport(self->ctx, &self->framebuffer->viewport);
-    apply_scissor(self->ctx, self->framebuffer->has_scissor, &self->framebuffer->scissor);
-    return res;
+    return draw_vertex_array(self->vertex_array, self->mode, self->first, self->vertices, self->instances);
 }
 
 static void bind_compute_shader(ComputeShader * self) {
