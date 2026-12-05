@@ -18,10 +18,11 @@ PAGE = '''<!DOCTYPE html>
 <html lang="en">
 <head>
   <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>{title}</title>
   <link rel="icon" href="{root}_static/favicon.png">
   <style>
-    body {{ margin: 0 auto; padding: 16px; max-width: 1280px; background: #131416; color: #cfd0d0; font-family: sans-serif; }}
+    body {{ margin: 0 auto; padding: 16px 16px 200px; max-width: 1280px; background: #131416; color: #cfd0d0; font-family: sans-serif; }}
     a {{ color: #3ea2ff; }}
     #stage {{ position: relative; aspect-ratio: 16 / 9; background: #000; }}
     canvas {{ position: absolute; inset: 0; margin: auto; max-width: 100%; max-height: 100%; }}
