@@ -88,7 +88,7 @@ typedef struct Region {
 } Region;
 
 typedef struct PolygonOffset {
-    int8_t enabled;
+    int32_t enabled;
     float factor;
     float units;
 } PolygonOffset;
@@ -133,6 +133,16 @@ typedef struct StencilState {
     uint32_t back_depth_fail;
     uint32_t back_depth_pass;
 } StencilState;
+
+typedef struct RenderState {
+    int32_t depth_test;
+    int32_t depth_write;
+    uint32_t depth_func;
+    uint32_t cull_face;
+    PolygonOffset polygon_offset;
+    BlendState blend;
+    StencilState stencil;
+} RenderState;
 
 struct GCHeader {
     PyObject_HEAD
@@ -313,13 +323,7 @@ typedef struct Pipeline {
     Region viewport;
     int8_t has_scissor;
     Region scissor;
-    PolygonOffset polygon_offset;
-    int8_t depth_test;
-    int8_t depth_write;
-    uint32_t depth_func;
-    uint32_t cull_face;
-    BlendState blend;
-    StencilState stencil;
+    RenderState state;
 } Pipeline;
 
 typedef struct ComputeShader {
@@ -362,16 +366,14 @@ struct Context {
     int8_t has_compression_astc;
     int32_t uniform_buffer_offset_alignment;
     int32_t storage_buffer_offset_alignment;
-    int8_t depth_test;
-    int8_t depth_write;
-    uint32_t depth_func;
-    uint32_t cull_face;
+    RenderState state;
+    int8_t state_valid;
     uint32_t stencil_write_mask;
     Region viewport;
     int8_t scissor_test;
     Region scissor;
-    PolygonOffset polygon_offset;
     Program * bound_program;
+    Resources * bound_resources;
     Framebuffer * bound_framebuffer;
     VertexArray * bound_vertex_array;
     PyObject * loader;
@@ -1088,13 +1090,40 @@ static void resume_scissor(Context * ctx) {
 }
 
 static void apply_polygon_offset(Context * ctx, PolygonOffset * state) {
-    ctx->polygon_offset = *state;
+    ctx->state.polygon_offset = *state;
     if (state->enabled) {
         glEnable(GL_POLYGON_OFFSET_FILL);
         glPolygonOffset(state->factor, state->units);
     } else {
         glDisable(GL_POLYGON_OFFSET_FILL);
     }
+}
+
+static void apply_render_state(Context * ctx, RenderState * state) {
+    if (ctx->state_valid && !memcmp(&ctx->state, state, sizeof(RenderState))) {
+        return;
+    }
+    ctx->state = *state;
+    ctx->state_valid = 1;
+
+    if (state->depth_test) {
+        glEnable(GL_DEPTH_TEST);
+    } else {
+        glDisable(GL_DEPTH_TEST);
+    }
+    glDepthMask(state->depth_write ? GL_TRUE : GL_FALSE);
+    glDepthFunc(state->depth_func);
+
+    if (state->cull_face) {
+        glEnable(GL_CULL_FACE);
+        glCullFace(state->cull_face);
+    } else {
+        glDisable(GL_CULL_FACE);
+    }
+
+    apply_polygon_offset(ctx, &state->polygon_offset);
+    apply_blend(&state->blend);
+    apply_stencil(ctx, &state->stencil);
 }
 
 static int parse_polygon_offset(PyObject * value, PolygonOffset * state) {
@@ -1869,40 +1898,34 @@ static PyObject * Buffer_meth_write(Buffer * self, PyObject * args, PyObject * k
         return NULL;
     }
 
-    PyObject * mem = PyMemoryView_GetContiguous(data, PyBUF_READ, 'C');
-    if (!mem) {
-        return NULL;
-    }
-
     Py_buffer view = {0};
-    if (PyObject_GetBuffer(mem, &view, PyBUF_SIMPLE)) {
-        Py_DECREF(mem);
-        return NULL;
+    PyObject * mem = NULL;
+    if (PyObject_GetBuffer(data, &view, PyBUF_SIMPLE)) {
+        PyErr_Clear();
+        mem = PyMemoryView_GetContiguous(data, PyBUF_READ, 'C');
+        if (!mem) {
+            return NULL;
+        }
+        if (PyObject_GetBuffer(mem, &view, PyBUF_SIMPLE)) {
+            Py_DECREF(mem);
+            return NULL;
+        }
     }
 
-    Py_ssize_t data_size = view.len;
-
-    if (data_size + offset > self->size) {
+    if (view.len + offset > self->size) {
         PyBuffer_Release(&view);
-        Py_DECREF(mem);
+        Py_XDECREF(mem);
         PyErr_Format(PyExc_ValueError, "invalid size");
         return NULL;
     }
 
-    if (data_size) {
-        if (self->target == GL_ELEMENT_ARRAY_BUFFER) {
-            glBindVertexArray(0);
-        }
-        glBindBuffer(self->target, self->buffer);
-        glBufferSubData(self->target, (intptr_t)offset, (intptr_t)data_size, view.buf);
-        glBindBuffer(self->target, 0);
-        if (self->target == GL_ELEMENT_ARRAY_BUFFER) {
-            restore_vertex_array(self->ctx);
-        }
+    if (view.len) {
+        glBindBuffer(GL_COPY_WRITE_BUFFER, self->buffer);
+        glBufferSubData(GL_COPY_WRITE_BUFFER, (intptr_t)offset, (intptr_t)view.len, view.buf);
     }
 
     PyBuffer_Release(&view);
-    Py_DECREF(mem);
+    Py_XDECREF(mem);
     Py_RETURN_NONE;
 }
 
@@ -2092,6 +2115,7 @@ static PyObject * Buffer_meth_use(Buffer * self, PyObject * args, PyObject * kwa
         return NULL;
     }
 
+    Py_CLEAR(self->ctx->bound_resources);
     glBindBufferRange(GL_UNIFORM_BUFFER, binding, self->buffer, (intptr_t)offset, (intptr_t)size);
     Py_RETURN_NONE;
 }
@@ -2459,6 +2483,7 @@ static PyObject * Sampler_meth_use(Sampler * self, PyObject * arg) {
         return NULL;
     }
 
+    Py_CLEAR(self->ctx->bound_resources);
     glActiveTexture(GL_TEXTURE0 + unit);
     glBindTexture(self->texture->target, self->texture->texture);
     glBindSampler(unit, self->sampler);
@@ -2466,6 +2491,11 @@ static PyObject * Sampler_meth_use(Sampler * self, PyObject * arg) {
 }
 
 static PyObject * Resources_meth_use(Resources * self, PyObject * args) {
+    Context * ctx = self->ctx;
+    if (ctx->bound_resources == self) {
+        Py_RETURN_NONE;
+    }
+    Py_XSETREF(ctx->bound_resources, (Resources *)Py_NewRef(self));
     for (int32_t i = 0; i < self->sampler_count; ++i) {
         SamplerSlot * slot = &self->samplers[i];
         glActiveTexture(GL_TEXTURE0 + slot->unit);
@@ -2757,7 +2787,7 @@ static PyObject * Framebuffer_meth_clear(Framebuffer * self, PyObject * args, Py
     }
 
     int32_t slot_count = self->color_count + (self->depth_format ? 1 : 0);
-    int8_t depth_write = self->ctx->depth_write;
+    int8_t depth_write = (int8_t)self->ctx->state.depth_write;
     int8_t stencil_masked = self->ctx->stencil_write_mask != 0xFF;
 
     int32_t count = slot_count;
@@ -2961,35 +2991,10 @@ static void bind_pipeline(Pipeline * self) {
     Region full = {0, 0, self->framebuffer->width, self->framebuffer->height};
     apply_viewport(ctx, self->has_viewport ? &self->viewport : &full);
     apply_scissor(ctx, self->has_scissor, &self->scissor);
-    apply_polygon_offset(ctx, &self->polygon_offset);
+    apply_render_state(ctx, &self->state);
     Py_DECREF(Program_meth_use(self->program, NULL));
     Py_DECREF(VertexArray_meth_use(self->vertex_array, NULL));
-
     Py_DECREF(Resources_meth_use((Resources *)self->resources, NULL));
-
-    ctx->depth_test = self->depth_test;
-    ctx->depth_write = self->depth_write;
-    ctx->depth_func = self->depth_func;
-    ctx->cull_face = self->cull_face;
-
-    if (self->depth_test) {
-        glEnable(GL_DEPTH_TEST);
-    } else {
-        glDisable(GL_DEPTH_TEST);
-    }
-
-    glDepthMask(self->depth_write ? GL_TRUE : GL_FALSE);
-    glDepthFunc(self->depth_func);
-
-    if (self->cull_face) {
-        glEnable(GL_CULL_FACE);
-        glCullFace(self->cull_face);
-    } else {
-        glDisable(GL_CULL_FACE);
-    }
-
-    apply_blend(&self->blend);
-    apply_stencil(ctx, &self->stencil);
 
     for (int32_t i = 0; i < self->uniform_count; ++i) {
         upload_uniform(&self->program->uniform_bindings[i], self->uniform_data + self->uniform_offsets[i]);
@@ -4530,13 +4535,9 @@ static Pipeline * new_pipeline(Context * self, Program * program, PyObject * res
     res->has_viewport = 0;
     res->has_scissor = 0;
     memset(&res->scissor, 0, sizeof(res->scissor));
-    memset(&res->polygon_offset, 0, sizeof(res->polygon_offset));
-    res->depth_test = 0;
-    res->depth_write = 1;
-    res->depth_func = GL_LESS;
-    res->cull_face = 0;
-    memset(&res->blend, 0, sizeof(res->blend));
-    memset(&res->stencil, 0, sizeof(res->stencil));
+    memset(&res->state, 0, sizeof(res->state));
+    res->state.depth_write = 1;
+    res->state.depth_func = GL_LESS;
     return res;
 }
 
@@ -4760,13 +4761,13 @@ static Pipeline * Context_meth_pipeline(Context * self, PyObject * args, PyObjec
     res->instances = instances;
     res->first = first;
     res->mode = mode;
-    res->depth_test = (int8_t)depth_test;
-    res->depth_write = (int8_t)depth_write;
-    res->depth_func = depth_func;
-    res->cull_face = cull_face;
-    res->blend = blend;
-    res->stencil = stencil;
-    res->polygon_offset = polygon_offset;
+    res->state.depth_test = depth_test;
+    res->state.depth_write = depth_write;
+    res->state.depth_func = depth_func;
+    res->state.cull_face = cull_face;
+    res->state.polygon_offset = polygon_offset;
+    res->state.blend = blend;
+    res->state.stencil = stencil;
 
     if (Pipeline_set_viewport(res, viewport_arg, NULL) || Pipeline_set_scissor(res, scissor_arg, NULL)) {
         release_shared_program(self, res->program);
@@ -4904,13 +4905,7 @@ static Pipeline * Pipeline_meth_variant(Pipeline * self, PyObject * args, PyObje
     res->viewport = self->viewport;
     res->has_scissor = self->has_scissor;
     res->scissor = self->scissor;
-    res->polygon_offset = self->polygon_offset;
-    res->depth_test = self->depth_test;
-    res->depth_write = self->depth_write;
-    res->depth_func = self->depth_func;
-    res->cull_face = self->cull_face;
-    res->blend = self->blend;
-    res->stencil = self->stencil;
+    res->state = self->state;
 
     int failed = viewport_arg && Pipeline_set_viewport(res, viewport_arg, NULL);
     failed = failed || (scissor_arg && Pipeline_set_scissor(res, scissor_arg, NULL));
@@ -5523,6 +5518,7 @@ static PyObject * Context_meth_blend(Context * self, PyObject * args, PyObject *
     if (!parse_blend(args, kwargs, &state)) {
         return NULL;
     }
+    self->state.blend = state;
     apply_blend(&state);
     Py_RETURN_NONE;
 }
@@ -5532,15 +5528,16 @@ static PyObject * Context_meth_stencil(Context * self, PyObject * args, PyObject
     if (!parse_stencil(args, kwargs, &state)) {
         return NULL;
     }
+    self->state.stencil = state;
     apply_stencil(self, &state);
     Py_RETURN_NONE;
 }
 
 static PyObject * Context_meth_reset_state(Context * self, PyObject * args) {
-    self->depth_test = 0;
-    self->depth_write = 1;
-    self->depth_func = GL_LESS;
-    self->cull_face = 0;
+    memset(&self->state, 0, sizeof(self->state));
+    self->state.depth_write = 1;
+    self->state.depth_func = GL_LESS;
+    self->state_valid = 1;
     self->stencil_write_mask = 0xFF;
 
     glDisable(GL_DEPTH_TEST);
@@ -5564,10 +5561,10 @@ static PyObject * Context_meth_reset_state(Context * self, PyObject * args) {
     glPolygonOffset(0.0f, 0.0f);
     self->scissor_test = 0;
     self->scissor.width = -1;
-    memset(&self->polygon_offset, 0, sizeof(self->polygon_offset));
 
     Py_CLEAR(self->bound_program);
     Py_CLEAR(self->bound_vertex_array);
+    Py_CLEAR(self->bound_resources);
     Py_XSETREF(self->bound_framebuffer, (Framebuffer *)Context_get_screen(self, NULL));
 
     glUseProgram(0);
@@ -5645,14 +5642,16 @@ static void end_frame(Context * self, int clean, int flush) {
 
         Py_CLEAR(self->bound_program);
         Py_CLEAR(self->bound_vertex_array);
+        Py_CLEAR(self->bound_resources);
         glUseProgram(0);
         glBindVertexArray(0);
 
         glActiveTexture(GL_TEXTURE0);
 
-        self->depth_test = 0;
-        self->depth_write = 1;
-        self->cull_face = 0;
+        memset(&self->state, 0, sizeof(self->state));
+        self->state.depth_write = 1;
+        self->state.depth_func = GL_LESS;
+        self->state_valid = 0;
         self->stencil_write_mask = 0xFF;
         glDisable(GL_CULL_FACE);
         glDisable(GL_DEPTH_TEST);
@@ -5662,7 +5661,6 @@ static void end_frame(Context * self, int clean, int flush) {
         glDisable(GL_BLEND);
 
         self->scissor_test = 0;
-        memset(&self->polygon_offset, 0, sizeof(self->polygon_offset));
         glDisable(GL_SCISSOR_TEST);
         glDisable(GL_POLYGON_OFFSET_FILL);
 
@@ -5706,6 +5704,7 @@ static PyObject * Context_meth_present(Context * self, PyObject * arg) {
 
 static PyObject * release_object(Context * self, PyObject * arg) {
     ModuleState * module_state = self->module_state;
+    Py_CLEAR(self->bound_resources);
 
     if (PyUnicode_CheckExact(arg) && PyUnicode_EqualToUTF8(arg, "shader_cache")) {
         PyObject * key = NULL;
@@ -5874,6 +5873,7 @@ static PyObject * release_context(Context * self) {
     Py_CLEAR(self->bound_program);
     Py_CLEAR(self->bound_vertex_array);
     Py_CLEAR(self->bound_framebuffer);
+    Py_CLEAR(self->bound_resources);
     Py_CLEAR(self->screen);
     if (thread_context == self) {
         Py_CLEAR(thread_context);
@@ -5924,7 +5924,7 @@ static PyObject * Context_get_bound_vertex_array(Context * self, void * closure)
 }
 
 static PyObject * Context_get_depth_test(Context * self, void * closure) {
-    return PyBool_FromLong(self->depth_test);
+    return PyBool_FromLong(self->state.depth_test);
 }
 
 static int Context_set_depth_test(Context * self, PyObject * value, void * closure) {
@@ -5932,7 +5932,7 @@ static int Context_set_depth_test(Context * self, PyObject * value, void * closu
     if (flag < 0) {
         return -1;
     }
-    self->depth_test = (int8_t)flag;
+    self->state.depth_test = (int8_t)flag;
     if (flag) {
         glEnable(GL_DEPTH_TEST);
     } else {
@@ -5942,7 +5942,7 @@ static int Context_set_depth_test(Context * self, PyObject * value, void * closu
 }
 
 static PyObject * Context_get_depth_write(Context * self, void * closure) {
-    return PyBool_FromLong(self->depth_write);
+    return PyBool_FromLong(self->state.depth_write);
 }
 
 static int Context_set_depth_write(Context * self, PyObject * value, void * closure) {
@@ -5950,13 +5950,13 @@ static int Context_set_depth_write(Context * self, PyObject * value, void * clos
     if (flag < 0) {
         return -1;
     }
-    self->depth_write = (int8_t)flag;
+    self->state.depth_write = (int8_t)flag;
     glDepthMask(flag ? GL_TRUE : GL_FALSE);
     return 0;
 }
 
 static PyObject * Context_get_depth_func(Context * self, void * closure) {
-    return PyUnicode_FromString(get_value_name(compare_funcs, self->depth_func));
+    return PyUnicode_FromString(get_value_name(compare_funcs, self->state.depth_func));
 }
 
 static int Context_set_depth_func(Context * self, PyObject * value, void * closure) {
@@ -5964,21 +5964,21 @@ static int Context_set_depth_func(Context * self, PyObject * value, void * closu
     if (!parse_named_value(compare_funcs, value, &depth_func, "depth_func")) {
         return -1;
     }
-    self->depth_func = depth_func;
+    self->state.depth_func = depth_func;
     glDepthFunc(depth_func);
     return 0;
 }
 
 static PyObject * Context_get_cull_face(Context * self, void * closure) {
-    if (!self->cull_face) {
+    if (!self->state.cull_face) {
         Py_RETURN_NONE;
     }
-    return PyUnicode_FromString(get_value_name(cull_faces, self->cull_face));
+    return PyUnicode_FromString(get_value_name(cull_faces, self->state.cull_face));
 }
 
 static int Context_set_cull_face(Context * self, PyObject * value, void * closure) {
     if (value == Py_None) {
-        self->cull_face = 0;
+        self->state.cull_face = 0;
         glDisable(GL_CULL_FACE);
         return 0;
     }
@@ -5986,14 +5986,14 @@ static int Context_set_cull_face(Context * self, PyObject * value, void * closur
     if (!parse_named_value(cull_faces, value, &cull_face, "cull_face")) {
         return -1;
     }
-    self->cull_face = cull_face;
+    self->state.cull_face = cull_face;
     glEnable(GL_CULL_FACE);
     glCullFace(cull_face);
     return 0;
 }
 
 static PyObject * Context_get_polygon_offset(Context * self, void * closure) {
-    return polygon_offset_value(&self->polygon_offset);
+    return polygon_offset_value(&self->state.polygon_offset);
 }
 
 static int Context_set_polygon_offset(Context * self, PyObject * value, void * closure) {
@@ -6575,18 +6575,18 @@ static Context * create_context(PyObject * self) {
             "etc2", res->has_compression_etc2 ? Py_True : Py_False,
             "astc", res->has_compression_astc ? Py_True : Py_False
         );
-        res->depth_test = 0;
-        res->depth_write = 1;
-        res->depth_func = GL_LESS;
-        res->cull_face = 0;
+        memset(&res->state, 0, sizeof(res->state));
+        res->state.depth_write = 1;
+        res->state.depth_func = GL_LESS;
+        res->state_valid = 0;
         res->stencil_write_mask = 0xFF;
         glDisable(GL_SCISSOR_TEST);
         glDisable(GL_POLYGON_OFFSET_FILL);
         res->scissor_test = 0;
         memset(&res->scissor, 0, sizeof(res->scissor));
         res->scissor.width = -1;
-        memset(&res->polygon_offset, 0, sizeof(res->polygon_offset));
         res->bound_program = NULL;
+        res->bound_resources = NULL;
         res->bound_framebuffer = NULL;
         res->bound_vertex_array = NULL;
         thread_context = (Context *)Py_NewRef(res);
@@ -7374,6 +7374,7 @@ static void Context_dealloc(Context * self) {
     Py_XDECREF(self->bound_program);
     Py_XDECREF(self->bound_framebuffer);
     Py_XDECREF(self->bound_vertex_array);
+    Py_XDECREF(self->bound_resources);
     Py_DECREF(self->shaders);
     Py_DECREF(self->info);
     Py_DECREF(self->shader_cache);
