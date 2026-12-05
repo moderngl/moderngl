@@ -21,12 +21,11 @@ pip install --pre moderngl
 
 ## Features
 
-- Python 3.11 or newer, the free-threaded build included
+- Python 3.15 down to 3.11, including the free-threaded builds
 - No dependencies, no OpenGL headers or libraries needed to build
 - The window comes from your own library of choice (pygame-ce, pyglet, glfw, ...)
-- Headless rendering with `moderngl.loader(headless=True)`, no extra package, no display server, see [Headless](https://moderngl.readthedocs.io/en/latest/index.html#headless)
+- [Headless rendering](https://moderngl.readthedocs.io/en/latest/index.html#headless) with `moderngl.loader(headless=True)`, no extra package, no display server
 - Compute shaders, storage buffers, storage images and indirect drawing on OpenGL 4.3
-- Newer OpenGL features (mesh shaders, GPU draw counts, queries) through small extension modules
 
 ## Sample usage
 
