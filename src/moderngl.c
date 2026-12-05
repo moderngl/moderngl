@@ -1876,7 +1876,6 @@ static PyObject * read_buffer(Buffer * self, PyObject * size_arg, int32_t offset
     }
 
     PyObject * data = PyBytes_FromStringAndSize(NULL, size);
-    memset(PyBytes_AsString(data), 0, (size_t)size);
     glBindBuffer(GL_COPY_READ_BUFFER, self->buffer);
     glGetBufferSubData(GL_COPY_READ_BUFFER, (intptr_t)offset, (intptr_t)size, PyBytes_AsString(data));
     return data;
@@ -2162,12 +2161,18 @@ static PyObject * read_texture(
         }
         return NULL;
     }
-    memset(PyBytes_AsString(data), 0, (size_t)size);
+    char * ptr = PyBytes_AsString(data);
     glBindFramebuffer(GL_READ_FRAMEBUFFER, framebuffer);
-    glReadPixels(
-        region.x, region.y, region.width, region.height, self->fmt->format, self->fmt->type, PyBytes_AsString(data)
-    );
+    glReadPixels(region.x, region.y, region.width, region.height, self->fmt->format, self->fmt->type, ptr);
     glBindFramebuffer(GL_READ_FRAMEBUFFER, 0);
+
+    int64_t row = (int64_t)region.width * self->fmt->pixel_size;
+    int64_t stride = (row + 3) & ~3;
+    if (stride != row) {
+        for (int32_t y = 0; y < region.height; ++y) {
+            memset(ptr + stride * y + row, 0, (size_t)(stride - row));
+        }
+    }
 
     if (temporary) {
         glDeleteFramebuffers(1, &framebuffer);
@@ -2253,22 +2258,25 @@ static PyObject * Texture_meth_write(Texture * self, PyObject * args, PyObject *
         expected_size *= self->layer_count;
     }
 
-    PyObject * mem = PyMemoryView_GetContiguous(data, PyBUF_READ, 'C');
-    if (!mem) {
-        return NULL;
-    }
-
     Py_buffer view = {0};
-    if (PyObject_GetBuffer(mem, &view, PyBUF_SIMPLE)) {
-        Py_DECREF(mem);
-        return NULL;
+    PyObject * mem = NULL;
+    if (PyObject_GetBuffer(data, &view, PyBUF_SIMPLE)) {
+        PyErr_Clear();
+        mem = PyMemoryView_GetContiguous(data, PyBUF_READ, 'C');
+        if (!mem) {
+            return NULL;
+        }
+        if (PyObject_GetBuffer(mem, &view, PyBUF_SIMPLE)) {
+            Py_DECREF(mem);
+            return NULL;
+        }
     }
 
     Py_ssize_t data_size = view.len;
 
     if (data_size != expected_size) {
         PyBuffer_Release(&view);
-        Py_DECREF(mem);
+        Py_XDECREF(mem);
         PyErr_Format(PyExc_ValueError, "invalid data size, expected %lld, got %zd", (long long)expected_size, data_size);
         return NULL;
     }
@@ -2326,7 +2334,7 @@ static PyObject * Texture_meth_write(Texture * self, PyObject * args, PyObject *
     }
 
     PyBuffer_Release(&view);
-    Py_DECREF(mem);
+    Py_XDECREF(mem);
     Py_RETURN_NONE;
 }
 
