@@ -5674,10 +5674,6 @@ static void end_frame(Context * self, int clean, int flush) {
         self->scissor_test = 0;
         glDisable(GL_SCISSOR_TEST);
         glDisable(GL_POLYGON_OFFSET_FILL);
-
-        glDisable(GL_PRIMITIVE_RESTART);
-        glDisable(GL_PROGRAM_POINT_SIZE);
-        glDisable(GL_TEXTURE_CUBE_MAP_SEAMLESS);
     }
 
     if (flush) {
