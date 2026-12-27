@@ -1472,6 +1472,27 @@ static int parse_mode(VertexArray * self, const char * mode_arg, uint32_t * mode
     return 1;
 }
 
+static int shader_block_comment(const char * text, int block_comment) {
+    while (*text) {
+        if (block_comment) {
+            const char * end = strstr(text, "*/");
+            if (!end) {
+                break;
+            }
+            text = end + 2;
+            block_comment = 0;
+        } else if (!strncmp(text, "//", 2)) {
+            break;
+        } else if (!strncmp(text, "/*", 2)) {
+            text += 2;
+            block_comment = 1;
+        } else {
+            text += 1;
+        }
+    }
+    return block_comment;
+}
+
 static PyObject * load_shader(PyObject * shaders, PyObject * name, int32_t depth) {
     if (depth > 32) {
         PyErr_Format(PyExc_ValueError, "too deep include chain at \"%U\"", name);
@@ -1505,6 +1526,7 @@ static PyObject * load_shader(PyObject * shaders, PyObject * name, int32_t depth
     PyObject * parts = PyList_New(0);
     int32_t count = (int32_t)PyList_Size(lines);
     Py_ssize_t total = 0;
+    int block_comment = 0;
 
     for (int32_t i = 0; i < count; ++i) {
         PyObject * line = PyList_GetItem(lines, i);
@@ -1515,8 +1537,10 @@ static PyObject * load_shader(PyObject * shaders, PyObject * name, int32_t depth
             text += 1;
         }
 
-        if (strncmp(text, "#include", 8)) {
+        if (block_comment || strncmp(text, "#include", 8)) {
             PyList_Append(parts, line);
+            // Keep commented-out includes as comments, including across line boundaries.
+            block_comment = shader_block_comment(text, block_comment);
             continue;
         }
 
@@ -1551,9 +1575,17 @@ static PyObject * load_shader(PyObject * shaders, PyObject * name, int32_t depth
             return NULL;
         }
 
-        PyObject * line_directive = PyUnicode_FromFormat("\n#line %d\n", i + 2);
+        // If the include is followed by a multiline comment, retain that part of
+        // the original line too, so both the comment and line numbering survive.
+        block_comment = shader_block_comment(end + 1, 0);
+        PyObject * line_directive = PyUnicode_FromFormat("\n#line %d\n", i + 2 - block_comment);
         PyList_Append(parts, line_directive);
         Py_DECREF(line_directive);
+        if (block_comment) {
+            PyObject * comment = PyUnicode_FromString(end + 1);
+            PyList_Append(parts, comment);
+            Py_DECREF(comment);
+        }
     }
 
     Py_DECREF(lines);
