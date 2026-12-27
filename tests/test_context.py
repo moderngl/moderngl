@@ -446,6 +446,38 @@ def test_shaders_include(ctx):
         ctx.program('fullscreen.vert', 'missing_include.frag')
 
 
+@pytest.mark.parametrize('opening', ['/*', '#include "before_comment.glsl" /*'])
+def test_shader_include_comments(ctx, opening):
+    ctx.shaders['commented.frag'] = '''
+        #version 330 core
+        // This is not a block opener: /*
+        COMMENT_OPEN A still-disabled include:
+        #include "missing.glsl"
+        */
+        /* A single-line block comment. */ // /*
+        #include "comment_color.glsl"
+        layout (location = 0) out vec4 out_color;
+        void main() {
+            out_color = get_color();
+        }
+    '''
+    ctx.shaders['commented.frag'] = ctx.shaders['commented.frag'].replace('COMMENT_OPEN', opening)
+    ctx.shaders['before_comment.glsl'] = 'float helper() { return 1.0; }\n'
+    ctx.shaders['comment_color.glsl'] = 'vec4 get_color() { return vec4(1.0, 0.0, 0.0, 1.0); }\n'
+    source = ctx.source('commented.frag')
+    assert '#include "missing.glsl"' in source
+    assert '#include "comment_color.glsl"' not in source
+    assert '#include "before_comment.glsl"' not in source
+    if opening.startswith('#include'):
+        assert '\n#line 4\n /* A still-disabled include:' in source
+    program = ctx.program('fullscreen.vert', 'commented.frag')
+    color = ctx.texture((1, 1), 'rgba8unorm')
+    ctx.framebuffer([color]).use()
+    program.use()
+    ctx.empty_vertex_array.render(vertices=3)
+    assert_pixels(color.read(), RED)
+
+
 def test_shader_cache(ctx):
     color = ctx.texture((1, 1), 'rgba8unorm')
     fbo = ctx.framebuffer([color])
